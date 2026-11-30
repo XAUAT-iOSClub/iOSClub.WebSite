@@ -158,24 +158,24 @@ onBeforeUnmount(() => layoutStore.clearPageHeader())
     </div>
 
     <div v-if="summary" class="finance-kpi-grid mb-4">
-      <div class="finance-kpi">
+      <AdminSurface class="finance-kpi">
         <div class="finance-kpi-label">年度经费</div>
         <div class="finance-kpi-value">{{ formatMoney(summary.budgetAmount) }}</div>
-      </div>
-      <div class="finance-kpi">
+      </AdminSurface>
+      <AdminSurface class="finance-kpi">
         <div class="finance-kpi-label">已扣减</div>
         <div class="finance-kpi-value">{{ formatMoney(summary.usedAmount) }}</div>
-      </div>
-      <div class="finance-kpi">
+      </AdminSurface>
+      <AdminSurface class="finance-kpi">
         <div class="finance-kpi-label">在途金额</div>
         <div class="finance-kpi-value text-blue-600 dark:text-blue-400">{{ formatMoney(summary.inTransitAmount) }}</div>
-      </div>
-      <div class="finance-kpi">
+      </AdminSurface>
+      <AdminSurface class="finance-kpi">
         <div class="finance-kpi-label">剩余经费</div>
         <div class="finance-kpi-value" :class="summary.warningLevel === 'danger' ? 'danger' : summary.warningLevel === 'warning' ? 'warning' : ''">
           {{ formatMoney(summary.remainingAmount) }}
         </div>
-      </div>
+      </AdminSurface>
     </div>
 
     <AdminSurface class="finance-card mb-4">

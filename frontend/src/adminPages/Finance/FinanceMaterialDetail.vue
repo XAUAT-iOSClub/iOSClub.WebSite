@@ -459,24 +459,24 @@ onBeforeUnmount(() => layoutStore.clearPageHeader())
       </div>
 
       <div class="finance-kpi-grid mb-4">
-        <div class="finance-kpi">
+        <AdminSurface class="finance-kpi">
           <div class="finance-kpi-label">合计（待报销发票）</div>
           <div class="finance-kpi-value">{{ formatMoney(material.totalAmount) }}</div>
-        </div>
-        <div class="finance-kpi">
+        </AdminSurface>
+        <AdminSurface class="finance-kpi">
           <div class="finance-kpi-label">发票</div>
           <div class="finance-kpi-value">{{ material.confirmedInvoiceCount }}<span class="text-sm font-normal text-gray-400"> / {{ material.invoiceCount }}</span></div>
           <div class="finance-muted mt-1">待报销 / 全部</div>
-        </div>
-        <div class="finance-kpi">
+        </AdminSurface>
+        <AdminSurface class="finance-kpi">
           <div class="finance-kpi-label">活动经费</div>
           <div class="finance-kpi-value">{{ formatMoney(material.activityBudget) }}</div>
-        </div>
-        <div class="finance-kpi">
+        </AdminSurface>
+        <AdminSurface class="finance-kpi">
           <div class="finance-kpi-label">{{ material.status === 'reimbursed' ? '已扣减' : '预计扣减' }}</div>
           <div class="finance-kpi-value text-[#007AFF]">{{ formatMoney(material.estimatedDeduction) }}</div>
           <div class="finance-muted mt-1">max(0, 合计 − 活动经费)</div>
-        </div>
+        </AdminSurface>
       </div>
 
       <div v-if="material.unconfirmedAmount > 0" class="finance-alert warning mb-4">
