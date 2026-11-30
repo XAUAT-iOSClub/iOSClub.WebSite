@@ -80,16 +80,12 @@ public class FinanceDocumentService(
             {
                 // 模板损坏不应阻断报销：记录后退回内置版式
                 logger.LogWarning(ex, "财务表单模板填充失败，改用内置版式：{Template}", templatePath);
-                bytes = kind == FinanceFormKind.Apply
-                    ? BuildApplyDocument(material, invoices, operatorName)
-                    : BuildReimburseDocument(material, invoices, operatorName);
+                bytes = BuildDocument(material, invoices, kind);
             }
         }
         else
         {
-            bytes = kind == FinanceFormKind.Apply
-                ? BuildApplyDocument(material, invoices, operatorName)
-                : BuildReimburseDocument(material, invoices, operatorName);
+            bytes = BuildDocument(material, invoices, kind);
         }
 
         var relative = await storage.SaveBytesAsync(bytes, "docx", $"materials/{material.Id}", ct);
@@ -183,16 +179,7 @@ public class FinanceDocumentService(
 
     // ===== 内置版式 =====
 
-    private static byte[] BuildApplyDocument(FinanceMaterialDO material, IReadOnlyList<FinanceInvoiceDO> invoices,
-        string operatorName)
-        => BuildDocument(material, invoices, FinanceFormKind.Apply, operatorName);
-
-    private static byte[] BuildReimburseDocument(FinanceMaterialDO material, IReadOnlyList<FinanceInvoiceDO> invoices,
-        string operatorName)
-        => BuildDocument(material, invoices, FinanceFormKind.Reimburse, operatorName);
-
-    private static byte[] BuildDocument(FinanceMaterialDO material, IReadOnlyList<FinanceInvoiceDO> invoices,
-        string kind, string operatorName)
+    private byte[] BuildDocument(FinanceMaterialDO material, IReadOnlyList<FinanceInvoiceDO> invoices, string kind)
     {
         var isApply = kind == FinanceFormKind.Apply;
         var items = BuildItemRows(material, invoices, isApply);
@@ -209,7 +196,7 @@ public class FinanceDocumentService(
             body.Append(TitleParagraph(isApply ? "社团经费申请表" : "经费报销单"));
             body.Append(SubtitleParagraph($"材料编号：{material.Id}    学年：{material.AcademicYear}"));
 
-            body.Append(BuildInfoTable(material));
+            body.Append(BuildInfoTable(material, isApply));
 
             body.Append(SectionTitle("支出清单"));
             AppendItems(body, items, isApply, totalCents);
@@ -328,9 +315,16 @@ public class FinanceDocumentService(
         return row;
     }
 
-    private static Table BuildInfoTable(FinanceMaterialDO material)
+    private Table BuildInfoTable(FinanceMaterialDO material, bool isApply)
     {
         var table = NewTable();
+        if (!isApply)
+        {
+            AddInfoRow(table, "社团名称", _options.ClubName);
+            AddInfoRow(table, "社团星级", _options.ClubStarRating);
+            AddInfoRow(table, "指导单位", _options.ClubSupervisingUnit);
+        }
+
         AddInfoRow(table, "活动名称", material.ActivityName ?? "（未填写）");
         AddInfoRow(table, "活动时间", FormatDate(material.ActivityDate));
         AddInfoRow(table, "活动性质", material.ActivityType ?? "");
@@ -482,6 +476,8 @@ public class FinanceDocumentService(
                     ["operator"] = operatorName,
                     ["exportTime"] = FinanceTime.Now.ToString("yyyy-MM-dd HH:mm"),
                     ["clubName"] = _options.ClubName,
+                    ["clubStarRating"] = _options.ClubStarRating,
+                    ["clubSupervisingUnit"] = _options.ClubSupervisingUnit,
                     ["status"] = FinanceMaterialStatus.Label(material.Status),
                     ["academicYear"] = material.AcademicYear
                 };
@@ -526,6 +522,8 @@ public class FinanceDocumentService(
         IReadOnlyList<FinanceInvoiceDO> invoices)
     {
         SetValueAfterLabel(table, "社团名称", _options.ClubName);
+        SetValueAfterLabel(table, "社团星级", _options.ClubStarRating);
+        SetValueAfterLabel(table, "指导单位", _options.ClubSupervisingUnit);
         SetValueAfterLabel(table, "报销人姓名", material.Owner ?? "");
         SetValueAfterLabel(table, "报销人学号", material.CreatedBy ?? "");
         SetValueAfterLabel(table, "报销人电话", material.Phone ?? "");

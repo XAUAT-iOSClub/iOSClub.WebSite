@@ -1,4 +1,5 @@
 using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Wordprocessing;
 using iOSClub.Data;
 using iOSClub.Data.DataObjects;
 using iOSClub.Data.DTOs;
@@ -135,9 +136,16 @@ public class FinanceWorkflowTests : IAsyncLifetime
         await File.WriteAllBytesAsync(docxPath, docx);
         using (var package = WordprocessingDocument.Open(docxPath, false))
         {
-            var text = package.MainDocumentPart?.Document?.Body?.InnerText ?? "";
+            var body = package.MainDocumentPart?.Document.Body;
+            Assert.NotNull(body);
+            var text = body.InnerText;
             Assert.Contains("迎新晚会", text);
             Assert.Contains("1030.00", text);
+            var clubInfo = body.Descendants<TableRow>().Single(row =>
+                row.Elements<TableCell>().First().InnerText == "社团名称");
+            Assert.Equal(
+                new[] { "社团名称", _options!.ClubName, "社团星级", "四星", "指导单位", "人工智能与机器人学院" },
+                clubInfo.Elements<TableCell>().Select(cell => cell.InnerText));
             // 学校固定报销单模板没有“合计大写”单元格，金额以模板的小写合计为准。
         }
 

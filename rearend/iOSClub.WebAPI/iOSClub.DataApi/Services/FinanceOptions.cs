@@ -16,6 +16,10 @@ public class FinanceOptions
     /// <summary>购买方抬头，用于抬头一致性提示与表单默认值。</summary>
     public string ClubName { get; set; } = "西安建筑科技大学 iOS Club";
 
+    public string ClubStarRating { get; set; } = "四星";
+
+    public string ClubSupervisingUnit { get; set; } = "人工智能与机器人学院";
+
     internal static bool IsClubBuyer(string buyer, string clubName)
     {
         var normalized = string.Concat(buyer.Where(c => !char.IsWhiteSpace(c)));
