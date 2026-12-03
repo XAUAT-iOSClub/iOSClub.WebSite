@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FinanceMaterialSummary from './components/FinanceMaterialSummary.vue'
 import AdminSurface from '@/components/admin/AdminSurface.vue'
 import AdminModal from '@/components/admin/AdminModal.vue'
 import { computed, h, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
@@ -438,11 +439,6 @@ onBeforeUnmount(() => layoutStore.clearPageHeader())
           <Icon icon="rotate-ccw" class="w-4 h-4"/>恢复材料
         </button>
         <template v-else-if="material.status === 'pending'">
-          <button class="finance-btn success" :disabled="!canConfirm"
-                  :title="canConfirm ? '确认后材料锁定并写入扣减流水' : '需填写活动名称、全部发票均为待报销状态且合计大于 0'"
-                  @click="confirmReimbursement">
-            <Icon icon="badge-check" class="w-4 h-4"/>确认已报销
-          </button>
           <button class="finance-btn danger" @click="removeMaterial">
             <Icon icon="trash" class="w-4 h-4"/>删除
           </button>
@@ -458,33 +454,12 @@ onBeforeUnmount(() => layoutStore.clearPageHeader())
         <span>材料已删除（可 30 天内恢复），不会参与任何经费统计。</span>
       </div>
 
-      <div class="finance-kpi-grid mb-4">
-        <AdminSurface class="finance-kpi">
-          <div class="finance-kpi-label">合计（待报销发票）</div>
-          <div class="finance-kpi-value">{{ formatMoney(material.totalAmount) }}</div>
-        </AdminSurface>
-        <AdminSurface class="finance-kpi">
-          <div class="finance-kpi-label">发票</div>
-          <div class="finance-kpi-value">{{ material.confirmedInvoiceCount }}<span class="text-sm font-normal text-gray-400"> / {{ material.invoiceCount }}</span></div>
-          <div class="finance-muted mt-1">待报销 / 全部</div>
-        </AdminSurface>
-        <AdminSurface class="finance-kpi">
-          <div class="finance-kpi-label">活动经费</div>
-          <div class="finance-kpi-value">{{ formatMoney(material.activityBudget) }}</div>
-        </AdminSurface>
-        <AdminSurface class="finance-kpi">
-          <div class="finance-kpi-label">{{ material.status === 'reimbursed' ? '已扣减' : '预计扣减' }}</div>
-          <div class="finance-kpi-value text-[#007AFF]">{{ formatMoney(material.estimatedDeduction) }}</div>
-          <div class="finance-muted mt-1">max(0, 合计 − 活动经费)</div>
-        </AdminSurface>
-      </div>
-
       <div v-if="material.unconfirmedAmount > 0" class="finance-alert warning mb-4">
         <Icon icon="triangle-alert" class="w-5 h-5 shrink-0"/>
         <span>还有 {{ formatMoney(material.unconfirmedAmount) }} 的发票还未人工确认。确认报销前需逐张人工确认。</span>
       </div>
 
-      <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
+      <div class="material-workspace">
         <div class="xl:col-span-2 space-y-4">
           <!-- 活动信息 -->
           <AdminSurface class="finance-card">
@@ -588,7 +563,8 @@ onBeforeUnmount(() => layoutStore.clearPageHeader())
           </AdminSurface>
         </div>
 
-        <div class="space-y-4">
+        <div class="material-inspector space-y-4">
+          <FinanceMaterialSummary :material="material" :can-confirm="canConfirm" @confirm="confirmReimbursement" />
           <!-- 状态操作 -->
           <AdminSurface class="finance-card" v-if="material.status !== 'pending'">
             <span class="finance-card-title">状态操作</span>
@@ -710,3 +686,9 @@ onBeforeUnmount(() => layoutStore.clearPageHeader())
     </AdminModal>
   </div>
 </template>
+
+<style scoped>
+.material-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+.material-workspace > div { min-width: 0; }
+@media (min-width: 1200px) { .material-workspace { grid-template-columns: minmax(0, 1fr) 20rem; } .material-inspector { align-self: start; position: sticky; top: 1rem; } }
+</style>

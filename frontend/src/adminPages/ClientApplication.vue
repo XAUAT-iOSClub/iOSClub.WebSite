@@ -44,6 +44,7 @@
             </div>
           </template>
 
+          <AdminState v-else-if="loadFailed" kind="error" title="无法读取客户端应用"><button class="admin-retry" @click="loadClientApps">重新加载</button></AdminState>
           <template v-else-if="filteredClientApps.length > 0">
             <div
                 v-for="app in filteredClientApps"
@@ -69,10 +70,10 @@
 
               <!-- 客户端ID (移动端显示为单行) -->
               <div class="col-span-3 mt-3 md:mt-0 flex items-center gap-2">
-                <code class="text-xs font-mono text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-white/10 px-2 py-1 rounded-lg select-all" title="点击复制">
+                <code class="text-xs font-mono text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-white/10 px-2 py-1 rounded-lg select-all" title="客户端 ID">
                   {{ app.clientId }}
                 </code>
-                <button @click="copyToClipboard(app.clientId)" class="opacity-0 group-hover:opacity-100 transition-opacity text-gray-400 hover:text-blue-500">
+                <button @click="copyToClipboard(app.clientId)" class="client-copy" :aria-label="`复制客户端 ID：${app.applicationName}`">
                   <Icon icon="copy" width="16"/>
                 </button>
               </div>
@@ -86,7 +87,7 @@
                     : 'bg-red-50 text-red-700 ring-red-600/10 dark:bg-red-400/10 dark:text-red-400 dark:ring-red-400/20'
                 ]">
                   <span class="w-1.5 h-1.5 rounded-full mr-1.5" :class="app.isActive ? 'bg-green-600 dark:bg-green-400' : 'bg-red-600 dark:bg-red-400'"></span>
-                  {{ app.isActive ? 'Active' : 'Inactive' }}
+                  {{ app.isActive ? '已启用' : '已停用' }}
                 </span>
               </div>
 
@@ -95,17 +96,10 @@
                 {{ formatDateSimple(app.createdAt) }}
               </div>
 
-              <!-- 操作按钮 -->
-              <div class="col-span-1 mt-3 md:mt-0 flex justify-end items-center gap-1 md:opacity-0 md:group-hover:opacity-100 transition-opacity duration-200">
-                <button @click="openDetailsModal(app)" class="action-btn" title="详情">
-                  <Icon icon="info" width="22" height="22"/>
-                </button>
-                <button @click="openEditModal(app)" class="action-btn" title="编辑">
-                  <Icon icon="pencil" width="22" height="22"/>
-                </button>
-                <button @click="confirmDelete(app)" class="action-btn text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20" title="删除">
-                  <Icon icon="trash" width="22" height="22"/>
-                </button>
+              <div class="col-span-1 mt-3 md:mt-0 flex justify-end items-center">
+                <NDropdown trigger="click" :options="[{label: '查看详情', key: 'details'}, {label: '编辑应用', key: 'edit'}, {label: '删除应用…', key: 'delete'}]" @select="key => key === 'details' ? openDetailsModal(app) : key === 'edit' ? openEditModal(app) : confirmDelete(app)">
+                  <button class="action-btn" :aria-label="`管理应用：${app.applicationName}`">•••</button>
+                </NDropdown>
               </div>
             </div>
           </template>
@@ -315,9 +309,10 @@
 
 <script setup lang="ts">
 import AdminSurface from '@/components/admin/AdminSurface.vue'
+import AdminState from '@/components/admin/AdminState.vue'
 import AdminModal from '@/components/admin/AdminModal.vue'
 import { ref, computed, onMounted, onBeforeUnmount, defineComponent, h } from 'vue';
-import { useMessage, useDialog, NSwitch } from 'naive-ui';
+import { useMessage, useDialog, NSwitch, NDropdown } from 'naive-ui';
 import Icon from '@/components/Icon.vue'
 import HelpGuide from '../components/HelpGuide.vue';
 import { ClientAppService } from '../services/ClientAppService';
@@ -394,12 +389,15 @@ const filteredClientApps = computed(() => {
 });
 
 // API 操作
+const loadFailed = ref(false);
 const loadClientApps = async () => {
   isLoading.value = true;
+  loadFailed.value = false;
   try {
     clientApps.value = await ClientAppService.getAllClientApplications();
   } catch (error) {
-    message.error((error as Error).message || '加载失败');
+    loadFailed.value = true;
+    message.error(error instanceof Error ? error.message : '加载失败');
   } finally {
     isLoading.value = false;
   }
@@ -710,4 +708,13 @@ onBeforeUnmount(() => {
 .dark ::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.15);
 }
+
+
+.client-copy { display: grid; place-items: center; min-width: 2rem; min-height: 2rem; color: var(--admin-secondary); border-radius: .5rem; }
+.client-copy:hover { color: var(--admin-accent); background: var(--admin-selection); }
+.grid-row-item { padding-block: 1rem; }
+.grid-row-item code { min-width: 0; overflow-wrap: anywhere; }
+.grid-row-item > div { min-width: 0; }
+.action-btn { border-radius: .625rem; min-height: 2.25rem; min-width: 2.25rem; }
+@media(pointer: coarse) { .client-copy, .action-btn { min-height: 2.75rem; min-width: 2.75rem; } }
 </style>

@@ -1,6 +1,7 @@
 <template>
   <div class="admin-page admin-page--settings min-h-screen bg-[#F5F5F7] dark:bg-black transition-colors duration-300 font-sans">
-    <div class="max-w-3xl mx-auto px-4 sm:px-6 py-8 pb-20">
+    <AdminState v-if="loadFailed" kind="error" title="无法读取分类设置"><button class="admin-retry" @click="loadCategory">重新加载</button></AdminState>
+    <div v-else class="max-w-3xl mx-auto px-4 sm:px-6 py-8 pb-20">
 
       <!-- 区域 1: 分类基本信息 -->
       <div class="mb-2 px-1">
@@ -22,7 +23,7 @@
         <div class="flex items-center min-h-[44px] pl-4 pr-0">
           <div class="w-24 shrink-0 text-[17px] text-gray-900 dark:text-white">ID</div>
           <div class="flex-1 py-3 pr-4 flex justify-end items-center">
-            <span class="text-[17px] text-gray-500 dark:text-gray-400 font-mono select-all">{{ category.id }}</span>
+            <span class="category-id text-sm text-gray-500 dark:text-gray-400 font-mono select-all">{{ category.id }}</span>
             <Icon icon="lock" class="ml-2 w-4 h-4 text-gray-400" />
           </div>
         </div>
@@ -30,7 +31,7 @@
 
       <!-- 操作按钮区域 -->
       <div class="mb-8 px-1 flex justify-end">
-        <button @click="updateCategory" :disabled="updatingCategory"
+        <button @click="updateCategory" :disabled="updatingCategory || loadingArticles"
           class="text-[17px] font-medium text-[#007AFF] disabled:opacity-50 hover:opacity-80 transition-opacity bg-transparent px-4 py-1">
           {{ updatingCategory ? '正在保存...' : '保存更改' }}
         </button>
@@ -39,7 +40,7 @@
       <!-- 区域 2: 文章排序 -->
       <div class="flex justify-between items-end mb-2 px-4">
         <h2 class="text-[13px] text-gray-500 dark:text-gray-400 uppercase tracking-wide">文章排序</h2>
-        <button @click="updateArticleOrders" :disabled="updatingArticles"
+        <button @click="updateArticleOrders" :disabled="updatingArticles || loadingArticles"
           class="text-[15px] text-[#007AFF] font-medium hover:opacity-80 disabled:opacity-50 transition-opacity bg-transparent">
           {{ updatingArticles ? '保存顺序...' : '保存顺序' }}
         </button>
@@ -59,9 +60,9 @@
 
         <!-- 文章列表 -->
         <draggable v-else-if="articles.length > 0" v-model="articles" item-key="path" handle=".drag-handle"
-          ghost-class="sortable-ghost" chosen-class="sortable-chosen" drag-class="sortable-drag" @start="onDragStart"
+          :disabled="updatingArticles" ghost-class="sortable-ghost" chosen-class="sortable-chosen" drag-class="sortable-drag" @start="onDragStart"
           @end="onDragEnd" class="divide-y divide-gray-100 dark:divide-[#38383A]">
-          <template #item="{ element: article }">
+          <template #item="{ element: article, index }">
             <div
               class="group flex items-center pl-3 pr-4 py-3 bg-white dark:bg-[#1C1C1E] active:bg-gray-50 dark:active:bg-[#2C2C2E] cursor-default transition-colors">
               <!-- 拖拽手柄 -->
@@ -86,8 +87,10 @@
                 {{ getIdentityLabel(article.identity || '') }}
               </n-tag>
 
-              <!-- 箭头指示符 (装饰用) -->
-              <Icon icon="chevron-right" class="ml-3 text-gray-300 dark:text-gray-600 w-4 h-4" />
+              <div class="article-order-controls">
+                <button :disabled="updatingArticles || index === 0" :aria-label="`上移 ${article.title}`" @click="moveArticle(index, -1)"><Icon icon="arrow-up" :size="16" /></button>
+                <button :disabled="updatingArticles || index === articles.length - 1" :aria-label="`下移 ${article.title}`" @click="moveArticle(index, 1)"><Icon icon="arrow-down" :size="16" /></button>
+              </div>
             </div>
           </template>
         </draggable>
@@ -102,7 +105,7 @@
       </AdminSurface>
 
       <div class="mt-4 px-4 text-center text-gray-400 dark:text-gray-600 text-xs">
-        拖拽左侧图标可调整文章顺序，调整后请点击保存。
+        拖动手柄或使用上下箭头调整顺序，完成后点击「保存顺序」。
       </div>
 
     </div>
@@ -110,8 +113,9 @@
 </template>
 
 <script setup lang="ts">
+import AdminState from '@/components/admin/AdminState.vue'
 import AdminSurface from '@/components/admin/AdminSurface.vue'
-import { ref, onMounted, h, defineComponent } from 'vue';
+import { ref, onMounted, onBeforeUnmount, h, defineComponent } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useMessage, NInput, NTag } from 'naive-ui';
 import Icon from '@/components/Icon.vue'
@@ -130,7 +134,8 @@ const layoutStore = useLayoutStore();
 const categoryId = ref<string>(route.params.id as string);
 const category = ref<CategoryModel>({ id: '', name: '', order: 0 });
 const articles = ref<ArticleModel[]>([]);
-const loadingArticles = ref(false);
+const loadingArticles = ref(true);
+const loadFailed = ref(false);
 const updatingCategory = ref(false);
 const updatingArticles = ref(false);
 
@@ -164,6 +169,8 @@ const getIdentityType = (identity: string | null | undefined): 'success' | 'info
 // API逻辑
 const loadCategory = async () => {
   try {
+    loadingArticles.value = true;
+    loadFailed.value = false;
     const foundCategory = await CategoryService.getCategoryById(categoryId.value);
     if (foundCategory) {
       category.value = foundCategory;
@@ -173,13 +180,16 @@ const loadCategory = async () => {
       goBack();
     }
   } catch (error) {
-    console.error('加载分类失败:', error);
+    loadFailed.value = true;
     message.error('加载分类失败');
-    goBack();
+  } finally {
+    loadingArticles.value = false;
   }
 };
 
 const updateCategory = async () => {
+  if (updatingCategory.value || loadingArticles.value || loadFailed.value) return;
+  if (!category.value.name.trim()) { message.warning('请填写分类名称'); return; }
   try {
     updatingCategory.value = true;
     await CategoryService.createOrUpdateCategory(category.value);
@@ -193,6 +203,7 @@ const updateCategory = async () => {
 };
 
 const updateArticleOrders = async () => {
+  if (updatingArticles.value || loadingArticles.value || loadFailed.value) return;
   try {
     updatingArticles.value = true;
     const articleOrders: Record<string, number> = {};
@@ -208,6 +219,15 @@ const updateArticleOrders = async () => {
     updatingArticles.value = false;
   }
 };
+
+const moveArticle = (index: number, direction: number) => {
+  if (updatingArticles.value) return;
+  const target = index + direction;
+  if (target < 0 || target >= articles.value.length) return;
+  const article = articles.value.splice(index, 1)[0];
+  if (article) articles.value.splice(target, 0, article);
+};
+onBeforeUnmount(() => { layoutStore.clearPageHeader(); document.body.style.cursor = ''; });
 
 // 拖拽相关
 const onDragStart = () => {
@@ -298,4 +318,12 @@ onMounted(async () => {
   opacity: 0;
   transform: translateX(-20px);
 }
+
+
+.category-id { overflow-wrap: anywhere; min-width: 0; }
+.article-order-controls { display: flex; flex-shrink: 0; margin-left: .5rem; }
+.article-order-controls button { display: grid; place-items: center; min-height: 2.25rem; min-width: 2.25rem; border-radius: .5rem; color: var(--admin-accent); }
+.article-order-controls button:hover { background: var(--admin-raised); }
+.article-order-controls button:disabled { opacity: .3; cursor: not-allowed; }
+@media(max-width: 479px) { .article-order-controls { flex-direction: column; } }
 </style>

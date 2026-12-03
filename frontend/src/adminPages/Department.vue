@@ -1,11 +1,11 @@
 <template>
   <div class="admin-page apple-container min-h-screen max-sm:p-0 p-6 md:p-8 transition-colors duration-300">
     <input ref="importFileInput" type="file" accept=".xlsx,.xls,.csv,.json" class="hidden" @change="handleImportFile"/>
-    <div class="p-4">
+    <div class="department-content">
+      <div v-if="departments.length > 4" class="department-selector"><label for="department-jump">选择部门</label><select id="department-jump" :value="activeTab" @change="selectDepartment"><option value="overview">总览面板</option><option v-for="department in departments" :key="department.name" :value="`dept:${department.name}`">{{ department.name }}</option></select></div>
       <n-tabs
           v-model:value="activeTab"
           type="segment"
-          animated
           class="apple-tabs"
           @update:value="handleTabChange"
       >
@@ -38,7 +38,7 @@
                        class="apple-chip group">
                     <span class="font-medium">{{ member.userName }}</span>
                     <button @click.stop="() => deleteMember(member, ministers)"
-                            class="ml-1 opacity-0 group-hover:opacity-100 transition-opacity text-red-500">
+                            class="ml-1 text-red-500" :aria-label="`移除管理成员 ${member.userName}`">
                       <Icon icon="circle-x"/>
                     </button>
                   </div>
@@ -71,9 +71,24 @@
 
             </div>
 
+            <!-- 成员列表表格 -->
+            <AdminSurface as="section" class="apple-sub-card overflow-hidden">
+              <div class="p-4 border-b border-gray-100 dark:border-white/10 flex justify-between items-center">
+                <h3 class="font-semibold text-lg">全体成员名单</h3>
+              </div>
+              <n-data-table
+                  :columns="memberColumns"
+                  :data="members"
+                  :pagination="pagination"
+                  :bordered="false"
+                  :loading="loading"
+                  class="apple-table mb-4"
+              />
+            </AdminSurface>
+
             <!-- 数据图表区 -->
-            <section>
-              <h3 class="section-title mb-4">数据透视</h3>
+            <details class="department-insights" @toggle="resizeCharts">
+              <summary>数据透视 <span>学院分布与性别比例</span></summary>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <AdminSurface v-for="(chartId, index) in ['collegeChart', 'genderChart']"
                      :key="chartId"
@@ -91,22 +106,8 @@
                   </div>
                 </AdminSurface>
               </div>
-            </section>
+            </details>
 
-            <!-- 成员列表表格 -->
-            <AdminSurface as="section" class="apple-sub-card overflow-hidden">
-              <div class="p-4 border-b border-gray-100 dark:border-white/10 flex justify-between items-center">
-                <h3 class="font-semibold text-lg">全体成员名单</h3>
-              </div>
-              <n-data-table
-                  :columns="memberColumns"
-                  :data="members"
-                  :pagination="pagination"
-                  :bordered="false"
-                  :loading="loading"
-                  class="apple-table mb-4"
-              />
-            </AdminSurface>
 
           </div>
         </n-tab-pane>
@@ -122,15 +123,11 @@
           <div class="space-y-8 mt-6 animate-fade-in" v-if="!loading">
 
             <!-- 部门头部信息 -->
-            <AdminSurface class="apple-sub-card p-8 relative overflow-hidden">
-              <!-- 装饰背景 -->
-              <div
-                  class="absolute -right-10 -top-10 w-64 h-64 bg-blue-500/10 rounded-full blur-3xl pointer-events-none"></div>
-
+            <AdminSurface class="apple-sub-card p-5 relative overflow-hidden">
               <div class="relative z-10">
                 <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
                   <div>
-                    <h2 class="text-3xl font-bold text-gray-900 dark:text-white tracking-tight">{{
+                    <h2 class="text-2xl font-semibold text-gray-900 dark:text-white tracking-tight">{{
                         department.name
                       }}</h2>
                   </div>
@@ -497,6 +494,11 @@
 </template>
 
 <script setup lang="ts">
+const resizeCharts = () => window.dispatchEvent(new Event('resize'))
+const selectDepartment = (event: Event) => {
+  if (event.target instanceof HTMLSelectElement) { activeTab.value = event.target.value; handleTabChange(activeTab.value) }
+}
+
 import { useAdminCharts } from '@/composables/useAdminCharts'
 const { trackChart } = useAdminCharts()
 import AdminSurface from '@/components/admin/AdminSurface.vue'
@@ -1644,4 +1646,15 @@ onBeforeUnmount(() => {
 :deep(.n-tabs .n-tabs-rail) {
   border-radius: 16px !important;
 }
+
+
+.department-content { padding: 0; }
+.department-selector { display: flex; align-items: center; gap: .75rem; margin-bottom: 1rem; font-size: .8125rem; color: var(--admin-secondary); }
+.department-selector select { max-width: 100%; min-width: 0; padding: .625rem; background: var(--admin-surface); color: var(--admin-text); border: 1px solid var(--admin-border); border-radius: .625rem; }
+.department-insights summary { cursor: pointer; font-size: .9375rem; font-weight: 600; padding: .75rem .25rem; }
+.department-insights summary span { color: var(--admin-secondary); font-size: .8125rem; font-weight: 400; margin-left: .75rem; }
+.apple-btn, .apple-btn-sm, .apple-chip { border-radius: .625rem; }
+.apple-chip { background: var(--admin-raised); color: var(--admin-text); }
+.apple-btn.primary, .apple-btn-sm.primary { background: #0066cc; box-shadow: none; }
+:deep(.apple-tabs .n-tabs-nav-scroll-content) { max-width: 100%; }
 </style>

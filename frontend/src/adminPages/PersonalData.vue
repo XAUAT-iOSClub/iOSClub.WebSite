@@ -1,9 +1,9 @@
 <template>
   <!-- 页面容器：类 iOS 设置背景 -->
-  <div class="admin-page min-h-screen bg-[#F2F2F7] dark:bg-[#000000] transition-colors duration-300 pb-20">
+  <div class="admin-page profile-page min-h-screen bg-[#F2F2F7] dark:bg-[#000000] transition-colors duration-300 pb-20">
 
     <!-- 内容区域 -->
-    <div class="max-w-3xl mx-auto px-4 sm:px-6 pt-12">
+    <div class="profile-content">
 
       <!-- 骨架屏加载状态 -->
       <div v-if="loading" class="animate-pulse space-y-6">
@@ -13,32 +13,18 @@
       </div>
 
       <!-- 真实内容 -->
-      <div v-else class="flex flex-col gap-8">
+      <AdminState v-else-if="loadFailed" kind="error" title="无法读取个人资料" description="请重试，您的资料尚未加载。"><button class="admin-retry" @click="fetchUserInfo">重新加载</button></AdminState>
+      <div v-else class="profile-sections">
 
         <!-- 头部：头像与身份 -->
-        <div class="flex flex-col items-center space-y-4">
-          <div class="relative group">
-            <!-- 模拟头像 (Apple ID 风格) -->
-            <div
-                class="w-28 h-28 rounded-full bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center text-white text-4xl shadow-lg ring-4 ring-white dark:ring-[#1C1C1E] overflow-hidden">
-              <span class="font-medium">{{ userInfo.userName ? userInfo.userName[0] : 'U' }}</span>
-            </div>
-            <!-- 身份徽章 -->
-            <div class="absolute bottom-0 right-0 translate-x-1/4 translate-y-1/4">
-               <span
-                   class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border-2 border-white dark:border-black shadow-sm"
-                   :class="getIdentityBadgeClass(userInfo.identity)">
-                {{ identityMap[userInfo.identity] || userInfo.identity || '成员' }}
-              </span>
-            </div>
-          </div>
-
-          <div class="text-center">
+        <div class="profile-summary">
+          <div class="profile-avatar" aria-hidden="true"><span>{{ userInfo.userName ? userInfo.userName[0] : 'U' }}</span></div>
+          <div class="min-w-0">
             <h1 class="text-2xl font-bold text-gray-900 dark:text-white tracking-tight">
               {{ userInfo.userName || '未命名' }}
             </h1>
-            <p class="text-gray-500 dark:text-gray-400 text-sm mt-1">
-              {{ userInfo.userId || '无学号' }} · {{ userInfo.academy || '未选择学院' }}
+            <p class="profile-identity">
+              {{ identityMap[userInfo.identity] || '成员' }} · {{ userInfo.userId || '无学号' }}
             </p>
           </div>
         </div>
@@ -49,7 +35,8 @@
             :rules="rules"
             ref="formRef"
             :show-label="false"
-            class="space-y-6"
+            :show-require-mark="false"
+            class="profile-form"
         >
 
           <!-- 分组 1: 基本资料 -->
@@ -69,7 +56,7 @@
                 <div class="row-content">
                   <n-form-item path="userName" class="w-full !m-0 !p-0">
                     <n-input
-                        v-model:value="userInfo.userName"
+                        v-model:value="userInfo.userName" :input-props="{ 'aria-label': '姓名' }"
                         placeholder="你的名字"
                         class="apple-input"
                         :bordered="false"
@@ -91,6 +78,7 @@
                       <button
                           v-for="g in genderOptions"
                           :key="g"
+                          :aria-pressed="userInfo.gender === g"
                           type="button"
                           @click="userInfo.gender = g"
                           class="px-4 py-1.5 text-sm rounded-md transition-all duration-200"
@@ -145,7 +133,7 @@
                 <div class="row-content">
                   <n-form-item path="userId" class="w-full !m-0 !p-0">
                     <n-input
-                        v-model:value="userInfo.userId"
+                        v-model:value="userInfo.userId" :input-props="{ 'aria-label': '学号' }"
                         placeholder="10位学号"
                         class="apple-input"
                         :bordered="false"
@@ -187,7 +175,7 @@
                 <div class="row-content">
                   <n-form-item path="className" class="w-full !m-0 !p-0">
                     <n-input
-                        v-model:value="userInfo.className"
+                        v-model:value="userInfo.className" :input-props="{ 'aria-label': '班级' }"
                         placeholder="例：计科2101"
                         class="apple-input"
                         :bordered="false"
@@ -216,7 +204,7 @@
                 <div class="row-content">
                   <n-form-item path="phoneNum" class="w-full !m-0 !p-0">
                     <n-input
-                        v-model:value="userInfo.phoneNum"
+                        v-model:value="userInfo.phoneNum" :input-props="{ 'aria-label': '手机' }"
                         placeholder="联系电话"
                         class="apple-input"
                         :bordered="false"
@@ -235,7 +223,7 @@
                 <div class="row-content">
                   <n-form-item path="eMail" class="w-full !m-0 !p-0">
                     <n-input
-                        v-model:value="userInfo.eMail"
+                        v-model:value="userInfo.eMail" :input-props="{ 'aria-label': '邮箱' }"
                         placeholder="电子邮箱"
                         class="apple-input"
                         :bordered="false"
@@ -247,39 +235,23 @@
             </AdminSurface>
           </section>
 
-          <!-- 操作按钮组 -->
-          <div class="pt-4 space-y-3">
-            <button
-                type="button"
-                @click="handleSubmit"
-                :disabled="confirmLoading"
-                class="w-full py-3.5 bg-[#007AFF] hover:bg-[#0062cc] active:scale-[0.98] text-white font-medium rounded-xl shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <span v-if="!confirmLoading">保存更改</span>
-              <span v-else>保存中...</span>
+          <section class="profile-security">
+            <h3>账号安全</h3>
+            <button type="button" class="profile-security-action" @click="handlePasswordSubmit">
+              <span>修改密码</span><Icon icon="chevron-right" :size="16" />
             </button>
-
-            <button
-                type="button"
-                @click="handlePasswordSubmit"
-                class="w-full py-3.5 bg-white dark:bg-[#1C1C1E] text-[#007AFF] border border-transparent hover:bg-gray-50 dark:hover:bg-gray-800 active:scale-[0.98] font-medium rounded-xl transition-all flex items-center justify-center gap-2"
-            >
-              修改密码
-            </button>
+          </section>
+          <div v-if="isDirty" class="profile-save-bar" role="status">
+            <span>{{ confirmLoading ? '正在保存资料…' : '有未保存的更改' }}</span>
+            <div class="flex gap-2">
+              <button type="button" class="admin-retry" :disabled="confirmLoading" @click="resetChanges">取消更改</button>
+              <button type="button" class="profile-save" :disabled="confirmLoading" @click="handleSubmit">{{ confirmLoading ? '保存中…' : '保存资料' }}</button>
+            </div>
           </div>
 
         </n-form>
       </div>
     </div>
-
-    <!-- 确认对话框 - iOS Style -->
-    <n-modal v-model:show="showModal" preset="dialog" title="确认更改" positive-text="更新资料" negative-text="取消"
-             @positive-click="handleConfirm" :loading="confirmLoading"
-             :style="{ width: '90%', maxWidth: '400px', borderRadius: '16px' }">
-      <div class="py-2">
-        <p class="text-gray-600 dark:text-gray-300">您确定要更新个人资料吗？请确保所有信息准确无误。</p>
-      </div>
-    </n-modal>
 
     <!-- 密码修改对话框 -->
     <AdminModal v-model:show="showPasswordModal"  title="修改密码"
@@ -329,10 +301,12 @@
 </template>
 
 <script setup lang="ts">
+import AdminState from '@/components/admin/AdminState.vue'
+import { onBeforeRouteLeave } from 'vue-router'
 import AdminSurface from '@/components/admin/AdminSurface.vue'
 import AdminModal from '@/components/admin/AdminModal.vue'
-import {ref, reactive, onMounted, onBeforeUnmount} from 'vue';
-import {useMessage, NForm, NFormItem, NInput, NSelect, NModal} from 'naive-ui';
+import {ref, reactive, computed, onMounted, onBeforeUnmount} from 'vue';
+import {useMessage, NForm, NFormItem, NInput, NSelect} from 'naive-ui';
 import Icon from '@/components/Icon.vue'
 import {useAuthorizationStore} from '../stores/Authorization';
 import {UserService} from '../services/UserService';
@@ -345,9 +319,10 @@ const message = useMessage();
 const authorizationStore = useAuthorizationStore();
 const layoutStore = useLayoutStore();
 
-const loading = ref(false);
+const loading = ref(true);
 const confirmLoading = ref(false);
-const showModal = ref(false);
+const loadFailed = ref(false);
+const savedProfile = ref<MemberVO | null>(null);
 const formRef = ref<InstanceType<typeof NForm> | null>(null);
 
 // 身份映射
@@ -357,19 +332,6 @@ const identityMap: Record<string, string> = {
   'Minister': '部长',
   'Department': '部员',
   'Member': '成员'
-};
-
-const getIdentityBadgeClass = (identity: string) => {
-  switch (identity) {
-    case 'Founder':
-      return 'bg-amber-500 text-white';
-    case 'President':
-      return 'bg-blue-500 text-white';
-    case 'Minister':
-      return 'bg-green-500 text-white';
-    default:
-      return 'bg-gray-500 text-white';
-  }
 };
 
 const genderOptions = ['男', '女'];
@@ -409,6 +371,19 @@ const userInfo = reactive<MemberVO>({
   className: '', phoneNum: '', identity: '', joinTime: '', eMail: null
 });
 
+const isDirty = computed(() => {
+  const saved = savedProfile.value;
+  return saved !== null && Object.keys(saved).some(key => Reflect.get(userInfo, key) !== Reflect.get(saved, key));
+});
+const resetChanges = () => {
+  if (savedProfile.value) Object.assign(userInfo, savedProfile.value);
+  formRef.value?.restoreValidation();
+};
+const protectUnload = (event: BeforeUnloadEvent) => {
+  if (isDirty.value || confirmLoading.value) { event.preventDefault(); event.returnValue = ''; }
+};
+onBeforeRouteLeave(() => !confirmLoading.value && (!isDirty.value || window.confirm('资料尚未保存，确定放弃更改并离开吗？')));
+
 // 与后端 StudentUpdateDTO 的 DataAnnotations 保持一致
 const namePattern = /^[\p{L}· ]{2,20}$/u
 const studentIdPattern = /^\d{10}$/
@@ -442,9 +417,12 @@ const rules = {
 const fetchUserInfo = async () => {
   try {
     loading.value = true;
+    loadFailed.value = false;
     const data = await UserService.getUserData();
     Object.assign(userInfo, data);
+    savedProfile.value = {...userInfo};
   } catch (error: any) {
+    loadFailed.value = true;
     message.error(error.message || '获取失败');
     if (error.message?.includes('认证')) await authorizationStore.logout();
   } finally {
@@ -452,11 +430,15 @@ const fetchUserInfo = async () => {
   }
 };
 
-const handleSubmit = () => {
-  formRef.value?.validate((errors) => {
-    if (!errors) showModal.value = true;
-    else message.error('请检查红色标记的字段');
-  });
+const handleSubmit = async () => {
+  if (!formRef.value || confirmLoading.value || !isDirty.value) return;
+  try {
+    await formRef.value.validate();
+  } catch {
+    message.error('请检查红色标记的字段');
+    return;
+  }
+  await handleConfirm();
 };
 
 const handleConfirm = async () => {
@@ -473,9 +455,10 @@ const handleConfirm = async () => {
       phoneNum: userInfo.phoneNum,
       eMail: userInfo.eMail
     };
+    const submittedProfile = {...userInfo};
     await UserService.updateProfile(payload);
     message.success('已更新');
-    showModal.value = false;
+    savedProfile.value = submittedProfile;
   } catch (error: any) {
     message.error(error.message || '更新失败');
   } finally {
@@ -506,6 +489,7 @@ const confirmPasswordChange = async () => {
 };
 
 onMounted(() => {
+  window.addEventListener('beforeunload', protectUnload);
   fetchUserInfo();
   fetchAcademyOptions();
   layoutStore.setPageHeader('个人信息', '管理您的个人资料');
@@ -513,136 +497,46 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', protectUnload);
   layoutStore.clearPageHeader();
 });
 </script>
 
 <style scoped>
-
-/* 核心布局样式 - Apple Settings List Style */
-.group-row {
-  display: flex;
-  padding: 0.75rem 1rem;
-  min-height: 50px;
-  transition: colors 0.2s ease;
-  position: relative;
-  flex-direction: row;
-  align-items: center;
-}
-
-/* 标签样式 */
-.row-label {
-  font-size: 1rem;
-  font-weight: 500;
-  color: #111827;
-  display: flex;
-  align-items: center;
-  min-width: 120px;
-  margin-bottom: 0.25rem;
-}
-
-.dark .row-label {
-  color: #ffffff;
-}
-
-@media (min-width: 640px) {
-  .row-label {
-    margin-bottom: 0;
-  }
-}
-
-/* 内容区域样式 */
-.row-content {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  color: #6b7280;
-}
-
-.dark .row-content {
-  color: #9ca3af;
-}
-
-/* 分割线 - 只有中间有，最后一行没有 */
-.separator {
-  border-bottom: 1px solid #e5e7eb;
-  height: 1px;
-  width: 100%;
-  margin-left: 1rem;
-}
-
-.dark .separator {
-  border-color: #1f2937;
-}
-
-.separator:last-child {
-  display: none;
-}
-
-/* 定制 Naive UI Input 以适应 iOS 风格 */
-:deep(.apple-input .n-input__input-el),
-:deep(.apple-input .n-input__textarea-el) {
-  text-align: right !important;
-  font-size: 1rem !important;
-  color: #2563eb !important;
-  caret-color: #3b82f6 !important;
-}
-
-:deep(.apple-input .n-input__input-el).dark,
-:deep(.apple-input .n-input__textarea-el).dark {
-  color: #60a5fa !important;
-}
-
-/* 占位符样式 */
-:deep(.apple-input .n-input__placeholder) {
-  text-align: right !important;
-  color: #9ca3af !important;
-}
-
-/* Select 样式定制 */
-:deep(.apple-select .n-base-selection-label) {
-  background-color: transparent !important;
-  text-align: right !important;
-  justify-content: flex-end !important;
-}
-
-:deep(.apple-select .n-base-selection-input__content) {
-  text-align: right !important;
-  color: #2563eb !important;
-  padding-right: 1.5rem !important;
-}
-
-:deep(.apple-select .n-base-selection-input__content).dark {
-  color: #60a5fa !important;
-}
-
-/* 消除输入框默认背景和焦点边框 */
-:deep(.n-input), :deep(.n-input:hover), :deep(.n-input:focus) {
-  background-color: transparent !important;
-}
-
-:deep(.n-input .n-input__state-border), :deep(.n-input .n-input__border) {
-  display: none !important;
-}
-
-/* 消除 Select 默认背景 */
-:deep(.n-base-selection) {
-  --n-border: none !important;
-  --n-box-shadow-focus: none !important;
-  --n-box-shadow-active: none !important;
-  --n-box-shadow-hover: none !important;
-  background-color: transparent !important;
-}
-
-/* 修复 Naive Form Item 的默认间距，使其紧凑 */
-:deep(.n-form-item-feedback-wrapper) {
-  position: absolute;
-  right: 0;
-  top: 100%;
-  padding-top: 2px;
-  font-size: 12px;
-  text-align: right;
-  z-index: 10;
-}
+.profile-page { max-width: 50rem !important; }
+.profile-content { width: 100%; margin-inline: auto; }
+.profile-sections { display: grid; gap: 1.5rem; }
+.profile-summary { display: flex; align-items: center; gap: .875rem; padding: .25rem 1rem; }
+.profile-avatar { flex: 0 0 3.25rem; height: 3.25rem; display: grid; place-items: center; background: var(--admin-selection); color: var(--admin-accent); border-radius: 50%; font-size: 1.375rem; font-weight: 500; }
+.profile-summary h1 { font-size: 1.25rem; font-weight: 600; line-height: 1.3; }
+.profile-identity { color: var(--admin-secondary); font-size: .8125rem; margin-top: .25rem; overflow-wrap: anywhere; }
+.profile-form { display: grid; gap: 1.5rem; }
+.profile-form section > h3, .profile-security h3 { margin: 0 1rem .5rem; color: var(--admin-secondary); font-size: .8125rem; font-weight: 400; letter-spacing: 0; padding: 0; }
+.profile-form section > p { color: var(--admin-secondary); margin: .5rem 1rem 0; padding: 0; line-height: 1.4; }
+.group-row { display: flex; align-items: center; gap: .75rem; min-height: 3rem; padding: .375rem 1rem; position: relative; }
+.row-label { flex: 0 0 6.25rem; display: flex; align-items: center; min-width: 0; color: var(--admin-text); font-size: .9375rem; line-height: 1.4; font-weight: 400; }
+.row-label :deep(svg) { flex-shrink: 0; width: 1rem; height: 1rem; }
+.row-content { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end; }
+.separator { height: 1px; margin-left: 2.5rem; margin-right: 1rem; background: var(--admin-border); }
+.group-row:focus-within { background: var(--admin-selection); }
+.row-content :deep(.n-form-item) { width: 100%; display: flex; flex-direction: column; justify-content: center; align-items: stretch; }
+.row-content :deep(.n-form-item-blank) { min-height: 2.25rem; justify-content: flex-end; }
+.row-content :deep(.n-form-item-feedback-wrapper) { min-height: 0; padding: 0; text-align: right; }
+.row-content :deep(.n-form-item-feedback-wrapper:not(:empty)) { padding-top: .125rem; }
+.row-content :deep(.n-input) { background: transparent; --n-border: none !important; --n-border-hover: none !important; --n-border-focus: none !important; --n-box-shadow-focus: none !important; }
+.row-content :deep(.n-input-wrapper) { padding-inline: 0; }
+.row-content :deep(.n-input__input-el), .row-content :deep(.n-input__placeholder) { text-align: right; font-size: .9375rem; color: var(--admin-text); }
+.row-content :deep(.n-input__border), .row-content :deep(.n-input__state-border) { display: none; }
+.row-content :deep(.n-base-selection) { background: transparent; --n-border: none !important; --n-border-hover: none !important; --n-border-active: none !important; --n-border-focus: none !important; --n-box-shadow-active: none !important; --n-box-shadow-focus: none !important; }
+.row-content :deep(.n-base-selection-label) { background: transparent; justify-content: flex-end; }
+.row-content :deep(.n-base-selection-input) { text-align: right; padding-left: 0; }
+.row-content :deep(.n-base-selection-input__content) { text-align: right; color: var(--admin-secondary); font-size: .9375rem; }
+.row-content :deep(.n-base-selection-overlay) { justify-content: flex-end; text-align: right; padding-left: 0; }
+.row-content :deep(.n-base-selection-overlay__wrapper) { margin-left: auto; }
+.profile-security-action { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 3rem; padding: .75rem 1rem; border-radius: 1.125rem; background: var(--admin-surface); color: var(--admin-accent); }
+.profile-save-bar { position: sticky; bottom: 1rem; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; padding: .875rem 1rem; border: 1px solid var(--admin-border); border-radius: 1rem; background: var(--admin-chrome); backdrop-filter: blur(20px); box-shadow: var(--admin-shadow); }
+.profile-save { padding: .5rem 1rem; background: #0066cc; color: white; border-radius: .625rem; font-weight: 600; }
+.profile-save:disabled { opacity: .6; }
+@media(max-width: 479px) { .profile-summary { padding-inline: 0; } .row-label { flex-basis: 5.75rem; } }
+@media(prefers-reduced-transparency: reduce) { .profile-save-bar { background: var(--admin-surface); backdrop-filter: none; } }
 </style>

@@ -12,37 +12,15 @@
         <AdminSurface v-for="i in 4" :key="i" class="apple-card-base h-40 animate-pulse bg-gray-200 dark:bg-gray-800"></AdminSurface>
       </div>
 
-      <!-- 数据概览卡片网格 -->
-      <div v-else-if="!statisticsError" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <AdminSurface
-            v-for="item in statItems"
-            :key="item.key"
-            class="apple-card group relative overflow-hidden p-6 flex flex-col justify-between transition-all duration-300 select-none"
-        >
-          <div class="flex items-start justify-between">
-            <div class="flex flex-col">
-              <span class="text-sm font-medium text-gray-500 dark:text-gray-400 mb-1">
-                {{ item.label }}
-              </span>
-              <span class="text-3xl font-bold tracking-tight text-gray-900 dark:text-white font-display">
-                {{ formatNumber(statistics[item.key]) }}
-              </span>
-            </div>
-            <div
-                :class="['w-10 h-10 rounded-xl flex items-center justify-center shadow-sm transition-transform group-hover:scale-110', item.bgClass]">
-              <Icon :icon="item.icon" :class="['w-6 h-6', item.textClass]"/>
-            </div>
-          </div>
-          <div
-              :class="['absolute -bottom-4 -right-4 w-24 h-24 rounded-full blur-2xl opacity-0 group-hover:opacity-10 transition-opacity duration-500 pointer-events-none', item.bgClass]"></div>
-        </AdminSurface>
-      </div>
+      <AdminSurface v-else-if="!statisticsError" class="overview-metrics">
+        <dl><div v-for="item in statItems" :key="item.key"><dt>{{ item.label }}</dt><dd>{{ formatNumber(statistics[item.key]) }}</dd></div></dl>
+      </AdminSurface>
 
       <!-- HTTP 性能概览 -->
-      <div class="mt-8" v-if="!loading">
+      <div class="mt-8">
         <div class="mb-6 px-2">
           <h2 class="text-2xl font-bold tracking-tight text-slate-900 dark:text-white text-effect">
-            HTTP 性能
+            服务请求
           </h2>
           <p class="mt-1 text-gray-500 dark:text-gray-400 text-sm">
             服务请求概况
@@ -393,4 +371,14 @@ onBeforeUnmount(() => {
 .font-display {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
+
+
+.overview-metrics { padding: .5rem 0; }
+.overview-metrics dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.overview-metrics dl > div { padding: 1.25rem 1.5rem; border-right: 1px solid var(--admin-border); }
+.overview-metrics dl > div:last-child { border: 0; }
+.overview-metrics dt { color: var(--admin-secondary); font-size: .8125rem; }
+.overview-metrics dd { font-size: 2rem; line-height: 1.25; font-weight: 600; letter-spacing: -.025em; margin-top: .5rem; overflow-wrap: anywhere; }
+@media(max-width: 700px) { .overview-metrics dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } .overview-metrics dl > div:nth-child(2) { border: 0; } }
+@media(max-width: 359px) { .overview-metrics dl { grid-template-columns: minmax(0, 1fr); } .overview-metrics dl > div { border-right: 0; border-bottom: 1px solid var(--admin-border); } }
 </style>

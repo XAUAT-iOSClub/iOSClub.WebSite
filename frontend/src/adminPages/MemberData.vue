@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AdminState from '@/components/admin/AdminState.vue'
 import AdminToolbar from '@/components/admin/AdminToolbar.vue'
 import { useAdminCharts } from '@/composables/useAdminCharts'
 const { trackChart } = useAdminCharts()
@@ -6,7 +7,7 @@ import AdminSurface from '@/components/admin/AdminSurface.vue'
 import AdminModal from '@/components/admin/AdminModal.vue'
 import {ref, computed, h, onMounted, onBeforeUnmount, nextTick, defineComponent} from 'vue'
 import { useDialog, useMessage } from 'naive-ui'
-import { NSelect, NInput, NDataTable, NForm, NFormItem, NRadioGroup, NSpace, NRadio,  NTag } from 'naive-ui'
+import { NDrawer, NDrawerContent, NSelect, NInput, NDataTable, NForm, NFormItem, NRadioGroup, NSpace, NRadio,  NTag } from 'naive-ui'
 import Icon from '@/components/Icon.vue'
 import {MemberQueryService} from '../services/MemberQueryService'
 import {MemberManagementService} from '../services/MemberManagementService'
@@ -50,6 +51,7 @@ const searchItem = ref('username') // Default value matching options
 const formRef = ref<any>(null)
 const passwordFormRef = ref<any>(null)
 const loading = ref(false)
+const memberLoadFailed = ref(false)
 const activeTab = ref('memberData')
 
 // 新增 / 编辑模式：以前用 identity 是否为空判断，但列表数据的 identity 恒为非空
@@ -292,6 +294,7 @@ const loadChartData = async () => {
 }
 
 const fetchMembers = async () => {
+  memberLoadFailed.value = false
   try {
     loading.value = true
     const response: PaginatedMemberResponse = await MemberQueryService.getAllDataByPage(
@@ -303,6 +306,7 @@ const fetchMembers = async () => {
     members.value = response.data
     totalCount.value = response.totalCount
   } catch (error: any) {
+    memberLoadFailed.value = true
     message.error('获取成员数据出错: ' + (error.message || '未知错误'))
   } finally {
     loading.value = false
@@ -778,9 +782,9 @@ onBeforeUnmount(() => {
     <div class="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
 
       <!-- iOS Segmented Control (Tabs) -->
-      <div class="flex justify-center mb-8">
+      <div class="flex justify-start mb-5">
         <div
-            class="bg-[#E3E3E8]/80 dark:bg-[#1C1C1E]/80 backdrop-blur-md p-1 rounded-xl inline-flex gap-1 shadow-inner overflow-x-auto max-w-full scrollbar-hide">
+            class="bg-[#E3E3E8] dark:bg-[#1C1C1E] p-1 rounded-xl inline-flex gap-1 shadow-inner overflow-x-auto max-w-full scrollbar-hide">
           <button
               v-for="tab in tabs"
               :key="tab.value"
@@ -797,7 +801,7 @@ onBeforeUnmount(() => {
       <!-- Content Area -->
       <div v-show="activeTab === 'memberData'" class="space-y-4">
         <!-- Tool Bar (Search) -->
-        <AdminToolbar label="筛选成员" class="glass-panel p-2 flex flex-col md:flex-row items-center gap-2 rounded-2xl">
+        <AdminToolbar label="筛选成员" class="member-filters p-3 flex flex-col md:flex-row items-center gap-2 rounded-2xl">
           <div class="w-full md:w-48">
             <!-- Using Naive UI but scoped styling wrapper for visual consistency -->
             <n-select
@@ -813,7 +817,8 @@ onBeforeUnmount(() => {
             </div>
             <n-input
                 v-model:value="searchTerm"
-                placeholder="搜索成员..."
+                placeholder="输入关键词，按回车搜索"
+                aria-label="搜索成员"
                 class="custom-input pl-8"
                 @keyup.enter="searchMembers"
             />
@@ -828,12 +833,15 @@ onBeforeUnmount(() => {
           <button @click="searchMembers" class="ios-btn-primary w-full md:w-auto px-6 py-2 !rounded-xl">
             搜索
           </button>
+          <button v-if="searchTerm" class="ios-btn-secondary shrink-0" @click="searchTerm = ''; searchMembers()">清除搜索</button>
         </AdminToolbar>
 
+        <p class="text-sm text-gray-500 dark:text-gray-400">成员名册 · 共 {{ totalCount }} 人<span v-if="searchTerm"> · 当前搜索：{{ searchTerm }}</span></p>
         <!-- Table Card -->
         <AdminSurface
             class="bg-white dark:bg-[#1C1C1E] rounded-2xl shadow-sm border border-black/5 dark:border-white/5 overflow-hidden transition-colors">
-          <div class="min-h-[500px]">
+          <AdminState v-if="memberLoadFailed" kind="error" title="无法读取成员名册"><button class="admin-retry" @click="fetchMembers">重新加载</button></AdminState>
+          <div v-else class="min-h-[500px]">
             <n-data-table
                 remote
                 :columns="columns"
@@ -843,8 +851,8 @@ onBeforeUnmount(() => {
                 @update:page-size="onUpdatePageSize"
                 :bordered="false"
                 :loading="loading"
-                :single-line="false"
-                size="large"
+                :single-line="true"
+                size="medium"
                 class="ios-table mb-2"
             />
           </div>
@@ -884,8 +892,8 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Modals (Customized Presets) -->
-    <AdminModal v-model:show="showModal"  class="custom-modal" style="--admin-modal-width: 32rem"
-             :title="editingUserId ? '编辑成员' : '添加成员'">
+    <NDrawer v-model:show="showModal" :width="'min(32rem, 100vw)'" placement="right">
+      <NDrawerContent class="admin-theme" :title="editingUserId ? '编辑成员' : '添加成员'" closable>
       <n-form :model="currentMember" :rules="rules" ref="formRef" label-placement="left" label-width="auto"
               require-mark-placement="right-hanging">
         <div class="grid grid-cols-1 gap-4 py-2">
@@ -940,7 +948,8 @@ onBeforeUnmount(() => {
           <button class="ios-btn-primary px-6" @click="saveMember">保存</button>
         </div>
       </template>
-    </AdminModal>
+      </NDrawerContent>
+    </NDrawer>
 
     <AdminModal v-model:show="showPasswordModal"  class="custom-modal" style="--admin-modal-width: 28rem" title="重置密码">
       <n-form :model="passwordForm" :rules="passwordRules" ref="passwordFormRef" class="py-4">
@@ -1111,4 +1120,11 @@ onBeforeUnmount(() => {
 :deep(.n-data-table:not(.n-data-table--single-line) .n-data-table-td) {
   padding: 16px 12px;
 }
+
+
+.member-filters { background: var(--admin-surface); border: 1px solid var(--admin-border); border-radius: 1rem; }
+.ios-btn-primary, .ios-btn-secondary { border-radius: .625rem; }
+.ios-btn-primary { background: #0066cc; }
+:deep(.ios-table .n-data-table-th) { font-size: .75rem; font-weight: 500; }
+:deep(.ios-table .n-data-table-td) { padding-top: 1rem; padding-bottom: 1rem; }
 </style>

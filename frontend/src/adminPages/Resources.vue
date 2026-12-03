@@ -3,7 +3,7 @@
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
 
       <!-- Header Section: Search & Actions -->
-      <div class="flex flex-col sm:flex-row items-center justify-between gap-6 mb-10">
+      <div class="flex flex-col sm:flex-row items-center justify-between gap-6 mb-5">
         <!-- Search Bar (iOS Spotlight Style) -->
         <div class="relative w-full sm:max-w-lg group">
           <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none z-10">
@@ -11,7 +11,7 @@
           </div>
           <input
               v-model="searchTerm"
-              placeholder="搜索资源..."
+              placeholder="搜索资源名称、描述或标签" aria-label="搜索资源"
               class="apple-input w-full pl-11 pr-4 py-3 rounded-2xl text-base transition-all duration-300 shadow-sm hover:shadow-md focus:shadow-lg placeholder-gray-400 dark:placeholder-gray-600"
           >
         </div>
@@ -27,12 +27,14 @@
         </button>
       </div>
 
+      <p class="resource-count" aria-live="polite">{{ loading ? '正在读取资源…' : loadFailed ? '资源暂不可用' : `${filteredResources.length} 个资源` }}</p>
+      <AdminState v-if="loadFailed" kind="error" title="无法读取资源"><button class="admin-retry" @click="fetchResources">重新加载</button></AdminState>
       <!-- Grid Layout -->
-      <div v-if="!loading && filteredResources.length > 0" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 xl:gap-8">
+      <div v-else-if="!loading && filteredResources.length > 0" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <AdminSurface
             v-for="resource in filteredResources"
             :key="resource.id"
-            class="apple-card group relative flex flex-col h-full p-6 transition-all duration-300 hover:-translate-y-1"
+            class="apple-card group relative flex flex-col h-full p-5"
         >
           <!-- Icon Header -->
           <div class="flex items-start justify-between mb-4">
@@ -40,15 +42,9 @@
               <Icon icon="folder-open" class="w-6 h-6" />
             </div>
 
-            <!-- Context Menu (Admin) -->
-            <div v-if="authorizationStore.isAdmin()" class="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-              <button aria-label="编辑资源" @click.stop="editResource(resource)" class="icon-btn text-blue-500 bg-blue-50 dark:bg-blue-500/20 hover:bg-blue-100 dark:hover:bg-blue-500/30">
-                <Icon icon="square-pen" class="w-4 h-4"/>
-              </button>
-              <button aria-label="删除资源" @click.stop="deleteResource(resource)" class="icon-btn text-red-500 bg-red-50 dark:bg-red-500/20 hover:bg-red-100 dark:hover:bg-red-500/30">
-                <Icon icon="trash" class="w-4 h-4"/>
-              </button>
-            </div>
+            <NDropdown v-if="authorizationStore.isAdmin()" trigger="click" :options="[{ label: '编辑资源', key: 'edit' }, { label: '删除资源…', key: 'delete' }]" @select="key => key === 'edit' ? editResource(resource) : deleteResource(resource)">
+              <button class="resource-more" :aria-label="`更多操作：${resource.name}`">•••</button>
+            </NDropdown>
           </div>
 
           <!-- Content -->
@@ -56,7 +52,7 @@
             <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-2 leading-tight tracking-tight">
               {{ resource.name }}
             </h3>
-            <p class="text-sm text-gray-500 dark:text-gray-400 line-clamp-3 leading-relaxed">
+            <p class="text-sm text-gray-500 dark:text-gray-400 line-clamp-2 leading-relaxed">
               {{ resource.description || '暂无描述信息...' }}
             </p>
           </div>
@@ -65,12 +61,13 @@
           <div class="mt-6 pt-4 border-t border-gray-100 dark:border-white/5">
             <div v-if="getResourceTags(resource).length > 0" class="flex flex-wrap gap-2">
               <span
-                  v-for="tag in getResourceTags(resource)"
+                  v-for="tag in getResourceTags(resource).slice(0, 3)"
                   :key="tag"
                   class="px-2.5 py-1 rounded-md text-[11px] font-medium bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 tracking-wide uppercase"
               >
                 {{ tag }}
               </span>
+              <span v-if="getResourceTags(resource).length > 3" class="text-xs text-gray-500">＋{{ getResourceTags(resource).length - 3 }}</span>
             </div>
             <div v-else class="text-xs text-gray-400 dark:text-gray-600 italic">
               无标签
@@ -84,10 +81,12 @@
         <div class="w-24 h-24 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center mb-6 shadow-inner">
           <Icon icon="inbox" class="w-10 h-10 text-gray-300 dark:text-gray-600"/>
         </div>
-        <h3 class="text-xl font-semibold text-gray-900 dark:text-white mb-2">暂无内容</h3>
+        <h3 class="text-xl font-semibold text-gray-900 dark:text-white mb-2">{{ searchTerm ? '没有匹配的资源' : '添加第一个资源' }}</h3>
         <p class="text-gray-500 dark:text-gray-400 max-w-sm mx-auto">
           {{ searchTerm ? '没有找到匹配的资源' : '这里看起来空空如也，稍后再来看看吧。' }}
         </p>
+        <button v-if="searchTerm" class="admin-retry mt-4" @click="searchTerm = ''">清除搜索</button>
+        <button v-else-if="authorizationStore.isAdmin()" class="admin-retry mt-4" @click="showAddResourceModal">新建资源</button>
       </div>
 
       <!-- Loading State -->
@@ -170,6 +169,7 @@
 </template>
 
 <script setup lang="ts">
+import AdminState from '@/components/admin/AdminState.vue'
 import AdminModal from '@/components/admin/AdminModal.vue'
 import AdminSurface from '@/components/admin/AdminSurface.vue'
 import { ref, computed, onMounted, onBeforeUnmount, defineComponent, h } from 'vue'
@@ -177,7 +177,7 @@ import Icon from '@/components/Icon.vue'
 import SkeletonLoader from '../components/SkeletonLoader.vue'
 import { useAuthorizationStore } from '../stores/Authorization'
 import { ResourceService } from '../services/ResourceService'
-import { useDialog } from 'naive-ui'
+import { NDropdown, useDialog } from 'naive-ui'
 import type { ResourceModel } from '../models'
 import { useLayoutStore } from '../stores/LayoutStore'
 
@@ -198,7 +198,8 @@ const showModal = ref(false)
 const searchTerm = ref('')
 const saving = ref(false)
 const newTag = ref('')
-const loading = ref(false)
+const loading = ref(true)
+const loadFailed = ref(false)
 const resources = ref<Resource[]>([])
 
 const editingResource = ref<Resource>({
@@ -312,6 +313,7 @@ const saveResource = async () => {
 const fetchResources = async () => {
   try {
     loading.value = true
+    loadFailed.value = false
     const data = await ResourceService.getAllResources()
     resources.value = data.map(resource => ({
       id: resource.id,
@@ -320,7 +322,7 @@ const fetchResources = async () => {
       tag: resource.tag === undefined ? null : resource.tag
     }))
   } catch (error: any) {
-    console.error('Fetch failed:', error)
+    loadFailed.value = true
   } finally {
     loading.value = false
   }
@@ -494,4 +496,14 @@ onBeforeUnmount(() => {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+
+.resource-count { color: var(--admin-secondary); font-size: .8125rem; margin: 0 .25rem 1rem; }
+.resource-more { display: grid; place-items: center; min-width: 2.25rem; min-height: 2.25rem; border-radius: .625rem; color: var(--admin-secondary); }
+.resource-more:hover { background: var(--admin-raised); }
+.apple-input { box-shadow: none !important; border-radius: .625rem; }
+.apple-input:focus-visible { outline: 2px solid var(--admin-accent); outline-offset: 2px; }
+.apple-button-primary { background: #0066cc; box-shadow: none; border-radius: .625rem; }
+.apple-card h3 { overflow-wrap: anywhere; }
+@media(pointer: coarse) { .resource-more { min-height: 2.75rem; min-width: 2.75rem; } }
 </style>

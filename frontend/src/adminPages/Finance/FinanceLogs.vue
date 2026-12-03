@@ -206,7 +206,7 @@ onBeforeUnmount(() => layoutStore.clearPageHeader())
     </div>
 
     <AdminSurface class="finance-card mb-4">
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <div>
           <label class="finance-label">动作</label>
           <select v-model="actionFilter" class="finance-select" @change="page = 1; load()">
@@ -253,7 +253,7 @@ onBeforeUnmount(() => layoutStore.clearPageHeader())
       </div>
       <n-data-table v-else :columns="logColumns" :data="items" :loading="loading" :pagination="pagination"
                     :bordered="false" :row-key="(row: FinanceLog) => row.id" :row-props="rowProps"
-                    remote class="finance-table">
+                    remote class="finance-table" :scroll-x="1000">
         <template #empty>
           <div class="finance-empty">
             <Icon icon="scroll-text" class="w-10 h-10"/>
@@ -263,7 +263,7 @@ onBeforeUnmount(() => layoutStore.clearPageHeader())
       </n-data-table>
     </AdminSurface>
 
-    <n-drawer v-model:show="showDetail" :width="560" placement="right">
+    <n-drawer v-model:show="showDetail" :width="'min(560px, 100vw)'" placement="right">
       <n-drawer-content v-if="selected" title="日志详情" closable>
         <div class="space-y-4">
           <div class="grid grid-cols-2 gap-3 text-sm">

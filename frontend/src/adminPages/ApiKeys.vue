@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import AdminSurface from '@/components/admin/AdminSurface.vue'
 import AdminModal from '@/components/admin/AdminModal.vue'
-import { onMounted, ref } from 'vue'
+import { onMounted, onBeforeUnmount, ref } from 'vue'
 import { NButton, NModal, useDialog, useMessage } from 'naive-ui'
 import Icon from '@/components/Icon.vue'
 import ApiKeyForm from '@/components/ApiKeys/ApiKeyForm.vue'
@@ -82,6 +82,7 @@ onMounted(() => {
   layout.setPageHeader('API Key 管理', '为外部服务授予社团资源接口的访问权限')
   void load()
 })
+onBeforeUnmount(() => layout.clearPageHeader())
 </script>
 
 <template>
@@ -110,7 +111,7 @@ onMounted(() => {
       <ApiKeyList v-else :keys="keys" :loading="loading" :revoking="revoking" @revoke="confirmRevoke" />
     </AdminSurface>
 
-    <AdminSurface as="section" aria-labelledby="api-access-heading" class="settings-card p-5">
+    <AdminSurface as="section" class="settings-card p-5"><details class="key-instructions"><summary>使用方式</summary><div aria-labelledby="api-access-heading" class="pt-4">
       <div class="flex items-center gap-3">
         <span class="settings-icon bg-sky-50 text-sky-700 dark:bg-sky-400/15 dark:text-sky-300">
           <Icon icon="lock" :size="19" />
@@ -121,6 +122,7 @@ onMounted(() => {
         使用 HTTPS 和 HTTP Basic 认证。只读密钥可查询资源，读写密钥还可新增、编辑和删除资源。
       </p>
       <code class="mt-3 block select-all break-all rounded-xl bg-[#f5f5f7] px-4 py-3 text-xs leading-relaxed dark:bg-black/25">curl -u 'KEY_ID:SECRET' '{{ resourceUrl }}'</code>
+      </div></details>
     </AdminSurface>
 
     <NModal
@@ -167,4 +169,7 @@ onMounted(() => {
 .settings-icon {
   @apply grid size-10 shrink-0 place-items-center rounded-xl;
 }
+
+
+.key-instructions summary { cursor: pointer; font-weight: 600; font-size: .9375rem; }
 </style>

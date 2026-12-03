@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FinanceFundOverview from './components/FinanceFundOverview.vue'
 import AdminSurface from '@/components/admin/AdminSurface.vue'
 import { computed, h, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -157,26 +158,7 @@ onBeforeUnmount(() => layoutStore.clearPageHeader())
       </span>
     </div>
 
-    <div v-if="summary" class="finance-kpi-grid mb-4">
-      <AdminSurface class="finance-kpi">
-        <div class="finance-kpi-label">年度经费</div>
-        <div class="finance-kpi-value">{{ formatMoney(summary.budgetAmount) }}</div>
-      </AdminSurface>
-      <AdminSurface class="finance-kpi">
-        <div class="finance-kpi-label">已扣减</div>
-        <div class="finance-kpi-value">{{ formatMoney(summary.usedAmount) }}</div>
-      </AdminSurface>
-      <AdminSurface class="finance-kpi">
-        <div class="finance-kpi-label">在途金额</div>
-        <div class="finance-kpi-value text-blue-600 dark:text-blue-400">{{ formatMoney(summary.inTransitAmount) }}</div>
-      </AdminSurface>
-      <AdminSurface class="finance-kpi">
-        <div class="finance-kpi-label">剩余经费</div>
-        <div class="finance-kpi-value" :class="summary.warningLevel === 'danger' ? 'danger' : summary.warningLevel === 'warning' ? 'warning' : ''">
-          {{ formatMoney(summary.remainingAmount) }}
-        </div>
-      </AdminSurface>
-    </div>
+    <FinanceFundOverview v-if="summary" :summary="summary" compact class="mb-4" />
 
     <AdminSurface class="finance-card mb-4">
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">

@@ -322,13 +322,13 @@ onBeforeUnmount(() => layoutStore.clearPageHeader())
 
     <AdminSurface class="finance-card mb-4">
       <div class="flex flex-col lg:flex-row lg:flex-wrap lg:items-center gap-3">
-        <div class="flex gap-1 rounded-full bg-black/5 dark:bg-white/10 p-1 w-fit max-w-full overflow-x-auto shrink-0">
+        <div class="flex gap-1 rounded-xl bg-black/5 dark:bg-white/10 p-1 w-fit max-w-full overflow-x-auto shrink-0">
           <button v-for="tab in statusTabs" :key="tab.value"
-                  class="px-4 py-1.5 rounded-full text-sm whitespace-nowrap transition-all"
+                  class="px-4 py-1.5 rounded-lg text-sm whitespace-nowrap transition-colors"
                   :class="statusFilter === tab.value
                     ? 'bg-white dark:bg-[#2C2C2E] text-gray-900 dark:text-white shadow-sm font-medium'
                     : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'"
-                  @click="setStatus(tab.value)">{{ tab.label }}</button>
+                  :aria-pressed="statusFilter === tab.value" @click="setStatus(tab.value)">{{ tab.label }}</button>
         </div>
         <select v-model="yearFilter" class="finance-select w-auto min-w-[140px] shrink-0" @change="page = 1; load()">
           <option value="">全部学年</option>
@@ -351,7 +351,7 @@ onBeforeUnmount(() => layoutStore.clearPageHeader())
       </div>
     </AdminSurface>
 
-    <AdminSurface v-if="checkedKeys.length" class="finance-card mb-4 flex items-center justify-between">
+    <AdminSurface v-if="checkedKeys.length" class="finance-card mb-4 flex flex-wrap gap-3 items-center justify-between">
       <span class="text-sm text-gray-600 dark:text-gray-300">已选择 {{ checkedKeys.length }} 份材料</span>
       <div class="flex gap-2">
         <button class="finance-btn" @click="checkedKeys = []">取消选择</button>
@@ -374,8 +374,8 @@ onBeforeUnmount(() => layoutStore.clearPageHeader())
           <template #empty>
             <div class="finance-empty">
               <Icon icon="list" class="w-10 h-10"/>
-              <span>还没有报销材料，新建一份开始选择发票</span>
-              <button class="finance-btn primary" @click="openCreate">新建材料</button>
+              <span>{{ keyword || yearFilter || statusFilter ? '当前条件下没有报销材料' : '还没有报销材料，新建一份开始选择发票' }}</span>
+              <button v-if="keyword || yearFilter || statusFilter" class="finance-btn" @click="keyword = ''; yearFilter = ''; setStatus('')">清除筛选</button><button v-else class="finance-btn primary" @click="openCreate">新建材料</button>
             </div>
           </template>
         </n-data-table>

@@ -16,7 +16,8 @@ const message = useMessage()
 const layoutStore = useLayoutStore()
 
 const activities = ref<ActivityModel[]>([])
-const loading = ref(false)
+const loading = ref(true)
+const loadFailed = ref(false)
 const statusFilter = ref('')
 const keyword = ref('')
 const currentPage = ref(1)
@@ -100,10 +101,12 @@ const columns: DataTableColumns<ActivityModel> = [
 
 async function load() {
   loading.value = true
+  loadFailed.value = false
   try {
     activities.value = await ActivityService.list(statusFilter.value || undefined, keyword.value.trim() || undefined)
     currentPage.value = 1
   } catch (e: any) {
+    loadFailed.value = true
     message.error(e.message || '加载失败')
   } finally {
     loading.value = false
@@ -167,14 +170,15 @@ onBeforeUnmount(() => { layoutStore.clearPageHeader() })
 
 <template>
   <div class="admin-page apple-container min-h-screen max-sm:p-0 p-6 md:p-8 transition-colors duration-300">
-    <div class="p-4 space-y-6">
+    <div class="activity-content space-y-5">
 
       <!-- 工具栏 -->
-      <AdminSurface class="apple-sub-card p-4 flex flex-col lg:flex-row lg:items-center gap-4">
+      <AdminSurface class="activity-toolbar apple-sub-card p-4 flex flex-col lg:flex-row lg:items-center gap-4">
         <!-- 状态筛选 -->
-        <div class="activity-filters flex gap-1 rounded-full bg-black/5 dark:bg-white/10 p-1 w-fit">
+        <div class="activity-filters flex gap-1 rounded-xl bg-black/5 dark:bg-white/10 p-1 w-fit">
           <button v-for="tab in statusTabs" :key="tab.value"
-              class="px-4 py-1.5 rounded-full text-sm transition-all"
+              class="px-4 py-1.5 rounded-lg text-sm transition-colors"
+              :aria-pressed="statusFilter === tab.value"
               :class="statusFilter === tab.value
                 ? 'bg-white dark:bg-[#2C2C2E] text-gray-900 dark:text-white shadow-sm font-medium'
                 : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'"
@@ -186,7 +190,7 @@ onBeforeUnmount(() => { layoutStore.clearPageHeader() })
           <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
             <Icon icon="search" class="text-gray-400" />
           </div>
-          <input v-model="keyword" type="text" placeholder="搜索活动名称..."
+          <input v-model="keyword" type="text" placeholder="搜索活动名称，按回车查询" aria-label="搜索活动名称"
               class="w-full pl-10 pr-4 py-2.5 bg-gray-100 dark:bg-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
               @keyup.enter="load" />
         </div>
@@ -197,15 +201,16 @@ onBeforeUnmount(() => { layoutStore.clearPageHeader() })
         </div>
       </AdminSurface>
 
+      <AdminState v-if="loadFailed" kind="error" title="无法读取活动记录" description="请重新加载，当前列表可能不是最新数据。"><button class="admin-retry" @click="load">重新加载</button></AdminState>
       <!-- 表格 -->
-      <AdminSurface class="apple-sub-card overflow-hidden max-sm:hidden">
+      <AdminSurface v-if="!loadFailed" class="apple-sub-card overflow-hidden max-sm:hidden">
         <div class="overflow-x-auto">
           <n-data-table :columns="columns" :data="activities" :pagination="pagination"
               :bordered="false" :loading="loading" :row-key="rowKey" class="apple-table" />
         </div>
       </AdminSurface>
 
-      <div class="activity-mobile-list sm:hidden" aria-live="polite">
+      <div v-if="!loadFailed" class="activity-mobile-list sm:hidden" aria-live="polite">
         <AdminState v-if="loading" kind="loading" title="正在加载活动…" />
         <AdminState v-else-if="!activities.length" title="暂无活动记录" />
         <template v-else>
@@ -320,4 +325,12 @@ onBeforeUnmount(() => { layoutStore.clearPageHeader() })
   .activity-empty { padding: 36px 16px; color: #8e8e93; text-align: center; }
   .activity-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #8e8e93; font-size: 13px; }
 }
+
+
+.activity-content { padding: 0; }
+.activity-toolbar { box-shadow: none; }
+.activity-filters { max-width: 100%; overflow-x: auto; flex-shrink: 0; }
+.activity-filters button { white-space: nowrap; }
+:deep(.apple-table .n-data-table-th) { font-size: .75rem; font-weight: 500; }
+:deep(.apple-table .n-data-table-td) { padding-block: 1rem; }
 </style>

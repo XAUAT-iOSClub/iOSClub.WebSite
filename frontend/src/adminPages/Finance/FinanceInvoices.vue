@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FinanceInvoiceOriginal from './components/FinanceInvoiceOriginal.vue'
 import AdminSurface from '@/components/admin/AdminSurface.vue'
 import AdminModal from '@/components/admin/AdminModal.vue'
 import { computed, h, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
@@ -625,18 +626,18 @@ onBeforeUnmount(() => layoutStore.clearPageHeader())
 
     <div v-if="meta && !meta.ocrConfigured" class="finance-alert info mb-4">
       <Icon icon="circle-alert" class="w-5 h-5 shrink-0"/>
-      <span>当前未配置 OCR 服务：图片与扫描版 PDF 会识别失败并转手工录入；docx 与带文本层的 PDF 仍可自动解析。可在服务器设置 Finance__OcrEndpoint 接入 OCR。</span>
+      <span>当前未配置 OCR 服务：图片与扫描版 PDF 会识别失败并转手工录入；docx 与带文本层的 PDF 仍可自动解析。请核对识别结果后再确认发票。</span>
     </div>
 
     <AdminSurface class="finance-card mb-4">
       <div class="flex flex-col lg:flex-row lg:flex-wrap lg:items-center gap-3">
-        <div class="flex gap-1 rounded-full bg-black/5 dark:bg-white/10 p-1 w-fit max-w-full overflow-x-auto">
+        <div class="flex gap-1 rounded-xl bg-black/5 dark:bg-white/10 p-1 w-fit max-w-full overflow-x-auto">
           <button v-for="tab in statusTabs" :key="tab.value"
-                  class="px-4 py-1.5 rounded-full text-sm whitespace-nowrap transition-all"
+                  class="px-4 py-1.5 rounded-lg text-sm whitespace-nowrap transition-colors"
                   :class="statusFilter === tab.value
                     ? 'bg-white dark:bg-[#2C2C2E] text-gray-900 dark:text-white shadow-sm font-medium'
                     : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'"
-                  @click="setStatus(tab.value)">{{ tab.label }}</button>
+                  :aria-pressed="statusFilter === tab.value" @click="setStatus(tab.value)">{{ tab.label }}</button>
         </div>
         <div class="flex-1 relative min-w-[180px]">
           <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
@@ -655,7 +656,7 @@ onBeforeUnmount(() => layoutStore.clearPageHeader())
       </div>
     </AdminSurface>
 
-    <AdminSurface v-if="checkedKeys.length" class="finance-card mb-4 flex items-center justify-between">
+    <AdminSurface v-if="checkedKeys.length" class="finance-card mb-4 flex flex-wrap gap-3 items-center justify-between">
       <span class="text-sm text-gray-600 dark:text-gray-300">已选择 {{ checkedKeys.length }} 张发票</span>
       <div class="flex gap-2">
         <button class="finance-btn" @click="checkedKeys = []">取消选择</button>
@@ -678,8 +679,8 @@ onBeforeUnmount(() => layoutStore.clearPageHeader())
           <template #empty>
             <div class="finance-empty">
               <Icon icon="file-text" class="w-10 h-10"/>
-              <span>还没有发票，上传后会自动识别</span>
-              <button class="finance-btn primary" @click="triggerUpload">上传第一张发票</button>
+              <span>{{ keyword || statusFilter ? '当前条件下没有发票' : '还没有发票，上传后会自动识别' }}</span>
+              <button v-if="keyword || statusFilter" class="finance-btn" @click="keyword = ''; setStatus('')">清除筛选</button><button v-else class="finance-btn primary" @click="triggerUpload">上传第一张发票</button>
             </div>
           </template>
         </n-data-table>
@@ -687,10 +688,11 @@ onBeforeUnmount(() => layoutStore.clearPageHeader())
     </AdminSurface>
 
     <!-- 编辑 / 校对发票 -->
-    <AdminModal v-model:show="editModal"  style="--admin-modal-width: 760px; " :bordered="false"
+    <AdminModal v-model:show="editModal"  style="--admin-modal-width: 1100px; " :bordered="false"
              :closable="!modalBusy" :mask-closable="!modalBusy" :close-on-esc="!modalBusy"
              :title="editReadonly ? '发票详情' : '核对发票'">
-      <fieldset v-if="editing" :disabled="editReadonly || modalBusy" class="space-y-4 border-0 p-0 m-0">
+      <div v-if="editing" class="invoice-review-workspace"><FinanceInvoiceOriginal :key="editing.id" :invoice="editing" />
+      <fieldset :disabled="editReadonly || modalBusy" class="space-y-4 border-0 p-0 m-0">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="finance-label">发票类型</label>
@@ -755,7 +757,7 @@ onBeforeUnmount(() => layoutStore.clearPageHeader())
         </div>
 
         <p class="finance-muted">标黄字段表示识别置信度低于 {{ ((meta?.lowConfidenceThreshold ?? 0.8) * 100).toFixed(0) }}%，请人工核对。</p>
-      </fieldset>
+      </fieldset></div>
       <FinanceInvoiceVerification v-if="editing" :key="editing.id" :invoice="editing"
                                   :upload-allowed="canUploadVerification" :upload-hint="verificationUploadHint"
                                   :uploaded-at="formatTime(editing.verificationUploadedAt)" :disabled="saving"
@@ -778,3 +780,9 @@ onBeforeUnmount(() => layoutStore.clearPageHeader())
     </AdminModal>
   </div>
 </template>
+
+<style scoped>
+.invoice-review-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+.invoice-review-workspace fieldset { min-width: 0; }
+@media(min-width: 900px) { .invoice-review-workspace { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+</style>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FinanceFundOverview from './components/FinanceFundOverview.vue'
 import AdminSurface from '@/components/admin/AdminSurface.vue'
 import AdminModal from '@/components/admin/AdminModal.vue'
 import { computed, h, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -35,7 +36,6 @@ const formatTime = (value?: string | null) => {
 
 const warning = computed(() => summary.value?.warningLevel ?? 'normal')
 const usage = computed(() => Math.min(100, Math.max(0, summary.value?.usagePercent ?? 0)))
-const remainingClass = computed(() => warning.value === 'danger' ? 'danger' : warning.value === 'warning' ? 'warning' : '')
 
 const yearOptions = computed(() => {
   const years = new Set<string>(meta.value?.years ?? [])
@@ -173,28 +173,7 @@ onBeforeUnmount(() => layoutStore.clearPageHeader())
         <span v-else>剩余经费已低于年度经费的 20%，请控制后续支出。</span>
       </div>
 
-      <div class="finance-kpi-grid">
-        <AdminSurface class="finance-kpi">
-          <div class="finance-kpi-label">年度经费</div>
-          <div class="finance-kpi-value">{{ formatMoney(summary.budgetAmount) }}</div>
-          <div class="finance-muted mt-2">{{ summary.academicYear }} 学年</div>
-        </AdminSurface>
-        <AdminSurface class="finance-kpi">
-          <div class="finance-kpi-label">已用金额</div>
-          <div class="finance-kpi-value">{{ formatMoney(summary.usedAmount) }}</div>
-          <div class="finance-muted mt-2">{{ summary.reimbursedCount }} 份已报销材料</div>
-        </AdminSurface>
-        <AdminSurface class="finance-kpi">
-          <div class="finance-kpi-label">在途金额</div>
-          <div class="finance-kpi-value text-blue-600 dark:text-blue-400">{{ formatMoney(summary.inTransitAmount) }}</div>
-          <div class="finance-muted mt-2">{{ summary.pendingCount }} 份待报销材料，不参与扣减</div>
-        </AdminSurface>
-        <AdminSurface class="finance-kpi">
-          <div class="finance-kpi-label">剩余经费</div>
-          <div class="finance-kpi-value" :class="remainingClass">{{ formatMoney(summary.remainingAmount) }}</div>
-          <div class="finance-muted mt-2">已使用 {{ summary.usagePercent.toFixed(2) }}%</div>
-        </AdminSurface>
-      </div>
+      <FinanceFundOverview :summary="summary" />
 
       <AdminSurface class="finance-card mt-4">
         <div class="flex items-center justify-between mb-3">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AdminState from '@/components/admin/AdminState.vue'
 import AdminSurface from '@/components/admin/AdminSurface.vue'
 import AdminModal from '@/components/admin/AdminModal.vue'
 import { computed, h, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -19,12 +20,17 @@ const layoutStore = useLayoutStore()
 
 const activityId = route.params.id as string
 const activity = ref<ActivityModel | null>(null)
+const activityLoading = ref(true)
+const activityFailed = ref(false)
+const participantsFailed = ref(false)
 const academies = ref<string[]>([])
 const academyOptions = computed(() => academies.value.map(a => ({ label: a, value: a })))
 const logs = ref<ActivityOperationLog[]>([])
 const showLogs = ref(false)
 const qrDataUrl = ref('')
 const qrZoom = ref(false)
+const showRegistration = ref(false)
+const showImport = ref(false)
 
 const participants = ref<ParticipantPage>({ items: [], total: 0 })
 const participantsLoading = ref(false)
@@ -110,8 +116,11 @@ const columns: DataTableColumns<ParticipantModel> = [
 ]
 
 async function loadActivity() {
+  activityLoading.value = true
+  activityFailed.value = false
   try { activity.value = await ActivityService.get(activityId) }
-  catch (e: any) { message.error(e.message || '加载失败') }
+  catch (e: any) { activityFailed.value = true; message.error(e.message || '加载失败') }
+  finally { activityLoading.value = false }
 }
 async function loadLogs() {
   try { logs.value = await ActivityService.logs(activityId) } catch { /* ignore */ }
@@ -119,6 +128,7 @@ async function loadLogs() {
 async function loadParticipants(p: number) {
   page.value = p
   participantsLoading.value = true
+  participantsFailed.value = false
   try {
     participants.value = await ActivityService.participants(activityId, {
       search: search.value.trim() || undefined,
@@ -126,7 +136,7 @@ async function loadParticipants(p: number) {
       page: p, pageSize
     })
     selectedIds.value = []
-  } catch (e: any) { message.error(e.message || '加载失败') }
+  } catch (e: any) { participantsFailed.value = true; message.error(e.message || '加载失败') }
   finally { participantsLoading.value = false }
 }
 async function loadAcademies() {
@@ -247,12 +257,14 @@ onBeforeUnmount(() => { layoutStore.clearPageHeader() })
 
 <template>
   <div class="admin-page apple-container min-h-screen max-sm:p-0 p-6 md:p-8 transition-colors duration-300">
-    <div class="p-4 space-y-6">
+    <div class="activity-detail-content space-y-5">
 
       <button class="apple-btn secondary" @click="router.push('/Centre/Activity')">
         <Icon icon="chevron-left" class="mr-1" />返回活动列表
       </button>
 
+      <AdminState v-if="activityLoading" kind="loading" title="正在加载活动…" />
+      <AdminState v-else-if="activityFailed" kind="error" title="无法读取活动详情"><button class="admin-retry" @click="loadActivity">重新加载</button></AdminState>
       <!-- 活动信息 -->
       <AdminSurface v-if="activity" class="apple-sub-card p-6">
         <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
@@ -284,8 +296,12 @@ onBeforeUnmount(() => { layoutStore.clearPageHeader() })
         </div>
       </AdminSurface>
 
+      <div class="activity-task-actions">
+        <button class="apple-btn secondary" @click="showRegistration = true"><Icon icon="qr-code" class="mr-1" />登记入口</button>
+        <button class="apple-btn secondary" :aria-expanded="showImport" aria-controls="activity-import" @click="showImport = !showImport"><Icon icon="upload" class="mr-1" />Excel 导入</button>
+      </div>
       <!-- 二维码 -->
-      <AdminSurface v-if="activity" class="apple-sub-card p-6 flex flex-col sm:flex-row items-center gap-6">
+      <AdminModal v-model:show="showRegistration" title="自助登记入口" style="--admin-modal-width: 40rem"><div v-if="activity" class="registration-content">
         <img v-if="qrDataUrl" :src="qrDataUrl" alt="自助登记二维码"
             class="w-40 h-40 rounded-2xl border border-black/5 dark:border-white/10 bg-white p-2 cursor-zoom-in" @click="qrZoom = true" />
         <div class="flex-1 min-w-0 text-center sm:text-left">
@@ -296,14 +312,12 @@ onBeforeUnmount(() => { layoutStore.clearPageHeader() })
             <a :href="qrDataUrl" :download="`${activity.name}_自助登记二维码.png`" class="apple-btn secondary"><Icon icon="download" class="mr-1" />下载二维码</a>
           </div>
         </div>
-      </AdminSurface>
+      </div></AdminModal>
 
-      <div v-if="qrZoom" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" @click="qrZoom = false">
-        <img :src="qrDataUrl" alt="二维码" class="w-[320px] h-[320px] rounded-3xl bg-white p-4" />
-      </div>
+      <AdminModal v-model:show="qrZoom" title="登记二维码" style="--admin-modal-width: 24rem"><img :src="qrDataUrl" alt="放大的登记二维码" class="w-full bg-white p-4" /></AdminModal>
 
       <!-- Excel 导入 -->
-      <AdminSurface class="apple-sub-card p-6">
+      <AdminSurface v-if="showImport" id="activity-import" class="apple-sub-card p-6">
         <h3 class="font-semibold text-gray-900 dark:text-white mb-4">Excel 导入参与者</h3>
         <div class="flex flex-wrap items-center gap-3">
           <button class="apple-btn secondary" @click="downloadTemplate"><Icon icon="file" class="mr-1" />下载模板</button>
@@ -341,7 +355,8 @@ onBeforeUnmount(() => { layoutStore.clearPageHeader() })
           </div>
         </div>
         <div class="p-4 overflow-x-auto">
-          <n-data-table :columns="columns" :data="participants.items" :pagination="pagination" :remote="true"
+          <AdminState v-if="participantsFailed" kind="error" title="无法读取参与者"><button class="admin-retry" @click="loadParticipants(page)">重新加载</button></AdminState>
+          <n-data-table v-else :columns="columns" :data="participants.items" :pagination="pagination" :remote="true"
               :bordered="false" :loading="participantsLoading" :row-key="rowKey"
               :checked-row-keys="selectedIds" @update:checked-row-keys="onCheckedChange"
               class="apple-table min-w-[720px]" />
@@ -350,10 +365,10 @@ onBeforeUnmount(() => { layoutStore.clearPageHeader() })
 
       <!-- 操作日志 -->
       <AdminSurface class="apple-sub-card p-4">
-        <button class="flex items-center text-sm text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200" @click="showLogs = !showLogs">
+        <button class="flex items-center text-sm text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200" :aria-expanded="showLogs" aria-controls="activity-logs" @click="showLogs = !showLogs">
           <Icon :icon="showLogs ? 'chevron-down' : 'chevron-right'" morph class="mr-1" />操作日志（{{ logs.length }}）
         </button>
-        <div v-if="showLogs" class="mt-4 overflow-x-auto">
+        <div v-if="showLogs" id="activity-logs" class="mt-4 overflow-x-auto">
           <table class="w-full text-sm">
             <thead class="text-left text-gray-500 dark:text-gray-400">
               <tr><th class="py-2 pr-4 font-medium">时间</th><th class="py-2 pr-4 font-medium">操作</th><th class="py-2 pr-4 font-medium">内容</th><th class="py-2 font-medium">操作人</th></tr>
@@ -427,4 +442,12 @@ onBeforeUnmount(() => { layoutStore.clearPageHeader() })
 .dark .apple-btn.secondary { background-color: rgba(255, 255, 255, 0.1); color: #F5F5F7; }
 .dark :deep(.apple-table .n-data-table-th) { border-bottom: 1px solid #38383A; color: #98989D; }
 .dark :deep(.apple-table .n-data-table-td) { border-bottom: 1px solid #2C2C2E; color: #D1D1D6; }
+
+
+.activity-detail-content { padding: 0; }
+.activity-task-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+.registration-content { display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap; }
+.registration-content .flex.gap-3 { flex-wrap: wrap; }
+.apple-btn { border-radius: .625rem; }
+.apple-btn.primary { background: #0066cc; box-shadow: none; }
 </style>

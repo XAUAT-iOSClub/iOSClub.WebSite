@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AdminState from '@/components/admin/AdminState.vue'
 import AdminToolbar from '@/components/admin/AdminToolbar.vue'
 import AdminSurface from '@/components/admin/AdminSurface.vue'
 import AdminModal from '@/components/admin/AdminModal.vue'
@@ -20,7 +21,8 @@ const auth = useAuthorizationStore()
 const currentId = auth.getAuthorizationInfo?.userId || localStorage.getItem('UserId') || ''
 const members = ref<StaffModel[]>([])
 const departments = ref<DepartmentModel[]>([])
-const loading = ref(false)
+const loading = ref(true)
+const loadFailed = ref(false)
 const query = ref('')
 
 // --- 分页状态 ---
@@ -50,13 +52,7 @@ const identityLabels: Record<string, string> = {
   Founder: '创始人'
 }
 
-const identityStyles: Record<string, string> = {
-  Founder: 'bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300',
-  President: 'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300',
-  Minister: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300',
-  Department: 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300',
-  Member: 'bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300'
-}
+const identityStyle = 'bg-gray-100 text-gray-700 dark:bg-white/10 dark:text-gray-300'
 
 const departmentOptions = computed(() => departments.value.map(d => ({label: d.name, value: d.name})))
 
@@ -137,7 +133,7 @@ const columns: DataTableColumns<StaffModel> = [
     title: '当前身份', key: 'identity', width: 140,
     render: (row) => chip(
       identityLabels[row.identity] || row.identity,
-      identityStyles[row.identity] || identityStyles.Member
+      identityStyle
     )
   },
   {
@@ -153,6 +149,7 @@ const columns: DataTableColumns<StaffModel> = [
 // --- 数据加载 ---
 const load = async () => {
   loading.value = true
+  loadFailed.value = false
   try {
     const [staffList, departmentList] = await Promise.all([
       FounderPermissionService.members(),
@@ -161,6 +158,7 @@ const load = async () => {
     members.value = staffList
     departments.value = departmentList
   } catch (error: any) {
+    loadFailed.value = true
     message.error(error.message || '获取权限数据失败')
   } finally {
     loading.value = false
@@ -208,7 +206,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="admin-page apple-container min-h-screen max-sm:p-0 p-6 md:p-8 transition-colors duration-300">
-    <div class="p-4 space-y-6">
+    <div class="permission-content space-y-5">
 
       <!-- 工具栏：搜索 + 统计 -->
       <AdminToolbar label="筛选成员" class="apple-sub-card p-4 flex flex-col md:flex-row md:items-center gap-3">
@@ -232,8 +230,9 @@ onBeforeUnmount(() => {
         </div>
       </AdminToolbar>
 
+      <AdminState v-if="loadFailed" kind="error" title="无法读取权限数据"><button class="admin-retry" @click="load">重新加载</button></AdminState>
       <!-- 成员权限表 -->
-      <AdminSurface class="apple-sub-card overflow-hidden">
+      <AdminSurface v-if="!loadFailed" class="apple-sub-card overflow-hidden">
         <div class="overflow-x-auto">
           <n-data-table
               :columns="columns"
@@ -267,8 +266,13 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
+        <div class="permission-change" role="status">
+          <span>当前：{{ identityLabels[selected.identity] || selected.identity }}{{ selected.departmentName ? ` · ${selected.departmentName}` : '' }}</span>
+          <strong>调整为：{{ identityLabels[form.identity] || form.identity }}{{ needsDept && form.departmentName ? ` · ${form.departmentName}` : '' }}</strong>
+          <p>保存后，该成员可访问的管理功能与内容范围将按新身份生效。</p>
+        </div>
         <div>
-          <label class="block text-sm font-medium text-gray-500 dark:text-gray-400 mb-1.5">身份</label>
+          <label class="block text-sm font-medium text-gray-500 dark:text-gray-400 mb-1.5">目标身份</label>
           <n-select v-model:value="form.identity" :options="identityOptions"/>
         </div>
 
@@ -290,7 +294,7 @@ onBeforeUnmount(() => {
         <div class="flex justify-end gap-3">
           <button @click="showModal = false" class="apple-btn secondary">取消</button>
           <button @click="save" :disabled="saving" class="apple-btn primary disabled:opacity-50">
-            {{ saving ? '保存中…' : '保存' }}
+            {{ saving ? '保存中…' : '确认调整权限' }}
           </button>
         </div>
       </template>
@@ -366,4 +370,12 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid #2C2C2E;
   color: #D1D1D6;
 }
+
+
+.permission-content { padding: 0; }
+.permission-change { display: grid; gap: .5rem; padding: 1rem; border: 1px solid var(--admin-border); border-radius: .75rem; font-size: .8125rem; overflow-wrap: anywhere; }
+.permission-change span, .permission-change p { color: var(--admin-secondary); }
+.permission-change strong { font-weight: 600; }
+.apple-btn { border-radius: .625rem; }
+.apple-btn.primary { background: #0066cc; box-shadow: none; }
 </style>

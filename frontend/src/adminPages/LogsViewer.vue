@@ -3,94 +3,18 @@
       class="admin-page apple-page min-h-screen bg-[#f5f5f7] dark:bg-black text-slate-900 dark:text-slate-100 transition-colors duration-500">
     <div class="max-w-[1440px] mx-auto px-6 py-10">
 
-      <!-- 顶部统计与图表区 (Grid布局) -->
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-
-        <!-- 左侧：关键指标卡片 (2/3 宽度) -->
-        <div class="lg:col-span-3 xl:col-span-1 grid grid-cols-2 sm:grid-cols-2 gap-4">
-          <!-- 总日志 -->
-          <AdminSurface class="apple-card relative overflow-hidden group p-6 flex flex-col justify-between h-40">
-            <div
-                class="absolute -right-4 -top-4 opacity-10 group-hover:opacity-20 transition-opacity transform rotate-12">
-              <Icon icon="files" width="120"/>
-            </div>
-            <div>
-              <p class="text-sm font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide">总日志数</p>
-              <h3 class="text-4xl font-semibold mt-2 tracking-tight">{{
-                  statisticsLoading ? '...' : totalLogsCount
-                }}</h3>
-            </div>
-            <div class="flex items-center gap-2 mt-4">
-              <span class="flex h-2 w-2 rounded-full bg-blue-500"></span>
-              <span class="text-xs text-slate-400">系统活跃</span>
-            </div>
-          </AdminSurface>
-
-          <!-- 错误日志 -->
-          <AdminSurface
-              class="apple-card relative overflow-hidden group p-6 flex flex-col justify-between h-40 bg-red-50/50 dark:bg-red-900/10 border-red-100 dark:border-red-900/30">
-            <div
-                class="absolute -right-4 -top-4 opacity-10 text-red-500 group-hover:opacity-20 transition-opacity transform rotate-12">
-              <Icon icon="triangle-alert" width="120"/>
-            </div>
-            <div>
-              <p class="text-sm font-medium text-red-600/80 dark:text-red-400 uppercase tracking-wide">错误</p>
-              <h3 class="text-4xl font-semibold mt-2 text-red-600 dark:text-red-400 tracking-tight">{{
-                  errorLogsCount
-                }}</h3>
-            </div>
-            <div class="flex items-center gap-2 mt-4">
-              <span class="flex h-2 w-2 rounded-full bg-red-500 animate-pulse"></span>
-              <span class="text-xs text-red-600/70 dark:text-red-400/70">需要关注</span>
-            </div>
-          </AdminSurface>
-
-          <!-- 警告日志 -->
-          <AdminSurface class="apple-card p-6 flex flex-col justify-center h-32">
-            <div class="flex justify-between items-center mb-2">
-                 <span
-                     class="flex h-8 w-8 items-center justify-center rounded-full bg-yellow-100 dark:bg-yellow-900/30 text-yellow-600 dark:text-yellow-400">
-                    <Icon icon="bell" width="18"/>
-                 </span>
-              <span class="text-xs font-bold bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded-full">警告</span>
-            </div>
-            <div class="text-2xl font-bold text-yellow-600 dark:text-yellow-400">{{ warningLogsCount }}</div>
-            <div class="text-xs text-slate-400 mt-1">发现潜在问题</div>
-          </AdminSurface>
-
-          <!-- 信息日志 -->
-          <AdminSurface class="apple-card p-6 flex flex-col justify-center h-32">
-            <div class="flex justify-between items-center mb-2">
-                 <span
-                     class="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400">
-                    <Icon icon="info" width="18"/>
-                 </span>
-              <span class="text-xs font-bold bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded-full">信息</span>
-            </div>
-            <div class="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{{ infoLogsCount }}</div>
-            <div class="text-xs text-slate-400 mt-1">正常运行</div>
-          </AdminSurface>
-        </div>
-
-        <!-- 右侧：ECharts 趋势图 (占据剩余空间) -->
-        <AdminSurface class="lg:col-span-3 xl:col-span-2 apple-card p-6 min-h-[340px] flex flex-col">
-          <h2 class="text-lg font-semibold mb-4 flex items-center gap-2">
-            <Icon icon="trending-up" class="text-blue-500"/>
-            日志活动趋势
-          </h2>
-          <div class="flex-1 w-full relative">
-            <div ref="chartDom" class="w-full h-full absolute inset-0"></div>
-            <!-- Absolute positioning for responsive resizing -->
-          </div>
-        </AdminSurface>
-      </div>
+      <AdminState v-if="statisticsFailed" kind="error" title="日志统计暂不可用"><button class="admin-retry" @click="loadStatistics">重新加载统计</button></AdminState>
+      <AdminSurface v-else class="log-summary">
+        <dl><div><dt>总日志数</dt><dd>{{ statisticsLoading ? '…' : totalLogsCount }}</dd></div><div><dt>错误</dt><dd>{{ errorLogsCount }}</dd></div><div><dt>警告</dt><dd>{{ warningLogsCount }}</dd></div><div><dt>信息</dt><dd>{{ infoLogsCount }}</dd></div></dl>
+      </AdminSurface>
+      <details class="log-trend" @toggle="resizeLogChart"><summary>日志活动趋势</summary><AdminSurface class="p-4"><div ref="chartDom" class="h-56 w-full"></div></AdminSurface></details>
 
       <!-- 控制栏与表格区域 -->
       <AdminSurface class="apple-card p-0 overflow-hidden flex flex-col min-h-[600px]">
 
         <!-- 顶部工具栏 -->
         <div
-            class="p-5 border-b border-slate-100 dark:border-slate-800/50 bg-white/50 dark:bg-gray-800/50 backdrop-blur-sm sticky top-0 z-10">
+            class="p-5 border-b border-slate-100 dark:border-slate-800/50 log-toolbar sticky top-0 z-10">
           <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
 
             <!-- 搜索与筛选左侧 -->
@@ -174,7 +98,8 @@
             </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
-            <template v-if="loading">
+            <tr v-if="loadFailed"><td colspan="4"><AdminState kind="error" title="无法读取系统日志"><button class="admin-retry" @click="getLogs">重新加载</button></AdminState></td></tr>
+            <template v-else-if="loading">
               <tr v-for="i in 8" :key="i" class="animate-pulse">
                 <td class="px-6 py-4">
                   <div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-32"></div>
@@ -218,10 +143,10 @@
                     异常: {{ log.exception.substring(0, 50) }}...
                   </div>
                 </td>
-                <td class="px-6 py-4 text-right opacity-0 group-hover:opacity-100 transition-opacity">
+                <td class="px-6 py-4 text-right">
                   <button
                       class="text-slate-400 hover:text-blue-500 p-1 rounded-full hover:bg-slate-200 dark:hover:bg-slate-700 transition-all"
-                      @click.stop="showLogDetails(log)">
+                      aria-label="查看日志详情" @click.stop="showLogDetails(log)">
                     <Icon icon="info" width="20"/>
                   </button>
                 </td>
@@ -354,8 +279,11 @@
 </template>
 
 <script setup lang="ts">
+const resizeLogChart = () => window.dispatchEvent(new Event('resize'))
+
 import { useAdminCharts } from '@/composables/useAdminCharts'
 const { trackChart } = useAdminCharts()
+import AdminState from '@/components/admin/AdminState.vue'
 import AdminSurface from '@/components/admin/AdminSurface.vue'
 import AdminModal from '@/components/admin/AdminModal.vue'
 import {ref, computed, onMounted, onBeforeUnmount, nextTick} from 'vue'
@@ -373,6 +301,8 @@ import * as echarts from 'echarts'
 // ---------------------------------------------------------
 const logs = ref<LogEntry[]>([])
 const loading = ref<boolean>(false)
+const loadFailed = ref(false)
+const statisticsFailed = ref(false)
 const statisticsLoading = ref<boolean>(false)
 
 // 筛选与分页
@@ -476,6 +406,7 @@ const paginatedLogs = computed(() => logs.value)
 const getLogs = async (): Promise<void> => {
   if (loading.value) return
   loading.value = true
+  loadFailed.value = false
 
   try {
     // 解析时间参数，适配后端接口逻辑
@@ -503,6 +434,7 @@ const getLogs = async (): Promise<void> => {
     // 数据更新后刷新图表
     void updateChart()
   } catch (error) {
+    loadFailed.value = true
     console.error('Failed to fetch logs:', error)
     message.error('加载日志失败')
   } finally {
@@ -535,6 +467,7 @@ const showLogDetails = (log: LogEntry) => {
 
 const loadStatistics = async () => {
   statisticsLoading.value = true
+  statisticsFailed.value = false
   try {
     const stats = await LogsService.getLogStatistics()
     totalLogsCount.value = stats.totalCount
@@ -545,6 +478,7 @@ const loadStatistics = async () => {
     // 统计数据加载后也尝试初始化图表
     void updateChart()
   } catch (error) {
+    statisticsFailed.value = true
     console.error(error)
   } finally {
     statisticsLoading.value = false
@@ -770,4 +704,16 @@ onBeforeUnmount(() => {
   background-color: rgba(59, 130, 246, 0.2);
   color: inherit;
 }
+
+
+.log-summary { margin-bottom: 1rem; }
+.log-summary dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.log-summary dl > div { padding: 1.25rem; border-right: 1px solid var(--admin-border); }
+.log-summary dl > div:last-child { border: 0; }
+.log-summary dt { font-size: .8125rem; color: var(--admin-secondary); }
+.log-summary dd { margin-top: .375rem; font-size: 1.5rem; font-weight: 600; overflow-wrap: anywhere; }
+.log-trend { margin-bottom: 1rem; }
+.log-trend summary { cursor: pointer; padding: .5rem .25rem; font-size: .8125rem; color: var(--admin-secondary); }
+.log-toolbar { background: var(--admin-surface); }
+@media(max-width: 600px) { .log-summary dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } .log-summary dl > div:nth-child(2) { border: 0; } }
 </style>

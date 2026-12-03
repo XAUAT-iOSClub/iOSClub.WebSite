@@ -2,14 +2,10 @@
   <div class="admin-page ip-blacklist-container min-h-screen transition-colors duration-300">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
 
-      <div class="mb-8 px-2">
-        <h2 class="text-3xl font-bold tracking-tight text-slate-900 dark:text-white text-effect">
-          概览
-        </h2>
-      </div>
-
+      <div class="blacklist-actions"><button class="blacklist-primary" @click="showAdd = true">添加黑名单</button><button class="admin-retry" @click="showRemove = true">移除黑名单</button></div>
+      <AdminState v-if="!statsLoading && !stats" kind="error" title="黑名单统计暂不可用"><button class="admin-retry" @click="loadStats">重新加载统计</button></AdminState>
       <!-- 统计概览卡片 -->
-      <div v-if="!statsLoading" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+      <div v-if="!statsLoading && stats" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
         <!-- 精确IP数量 -->
         <AdminSurface class="apple-card group relative overflow-hidden p-6">
           <div class="flex items-start justify-between">
@@ -65,26 +61,10 @@
         </AdminSurface>
       </div>
 
-      <!-- 缓存性能图表 -->
-      <AdminSurface class="apple-card p-6 mb-8">
-        <div v-if="!statsLoading && stats" class="flex items-center justify-between mb-6">
-          <div class="flex items-center gap-3">
-            <div class="w-8 h-8 rounded-xl bg-purple-100 dark:bg-purple-900/40 flex items-center justify-center">
-              <Icon icon="chart-line" class="w-5 h-5 text-purple-600 dark:text-purple-400"/>
-            </div>
-            <h3 class="text-lg font-semibold text-gray-900 dark:text-white">缓存性能</h3>
-          </div>
-          <span class="text-sm text-gray-500 dark:text-gray-400">
-            命中率: {{ cacheHitRate }}%
-          </span>
-        </div>
-        <div ref="cacheChartRef" class="h-64"></div>
-      </AdminSurface>
-
       <!-- 操作区域 -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+      <div>
         <!-- 添加IP -->
-        <AdminSurface class="apple-card p-6">
+        <AdminModal v-model:show="showAdd" title="添加黑名单">
           <div class="flex items-center gap-3 mb-4">
             <div class="w-8 h-8 rounded-xl bg-green-100 dark:bg-green-900/40 flex items-center justify-center">
               <Icon icon="circle-plus" class="w-5 h-5 text-green-600 dark:text-green-400"/>
@@ -120,10 +100,10 @@
               添加到黑名单
             </n-button>
           </n-form>
-        </AdminSurface>
+        </AdminModal>
 
         <!-- 移除IP -->
-        <AdminSurface class="apple-card p-6">
+        <AdminModal v-model:show="showRemove" title="移除黑名单">
           <div class="flex items-center gap-3 mb-4">
             <div class="w-8 h-8 rounded-xl bg-red-100 dark:bg-red-900/40 flex items-center justify-center">
               <Icon icon="circle-minus" class="w-5 h-5 text-red-600 dark:text-red-400"/>
@@ -158,7 +138,7 @@
               从黑名单移除
             </n-button>
           </n-form>
-        </AdminSurface>
+        </AdminModal>
       </div>
 
       <!-- IP检查 -->
@@ -216,6 +196,22 @@
         </div>
       </AdminSurface>
 
+      <details class="blacklist-cache" @toggle="resizeCacheChart"><summary>缓存性能与维护</summary>      <!-- 缓存性能图表 -->
+      <AdminSurface class="apple-card p-6 mb-8">
+        <div v-if="!statsLoading && stats" class="flex items-center justify-between mb-6">
+          <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-xl bg-purple-100 dark:bg-purple-900/40 flex items-center justify-center">
+              <Icon icon="chart-line" class="w-5 h-5 text-purple-600 dark:text-purple-400"/>
+            </div>
+            <h3 class="text-lg font-semibold text-gray-900 dark:text-white">缓存性能</h3>
+          </div>
+          <span class="text-sm text-gray-500 dark:text-gray-400">
+            命中率: {{ cacheHitRate }}%
+          </span>
+        </div>
+        <div ref="cacheChartRef" class="h-64"></div>
+      </AdminSurface>
+
       <!-- 操作按钮组 -->
       <div class="flex flex-wrap gap-3">
         <n-button
@@ -242,13 +238,20 @@
         </n-button>
       </div>
 
+      </details>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+const showAdd = ref(false)
+const showRemove = ref(false)
+const resizeCacheChart = () => window.dispatchEvent(new Event('resize'))
+
 import { useAdminCharts } from '@/composables/useAdminCharts'
 const { trackChart } = useAdminCharts()
+import AdminModal from '@/components/admin/AdminModal.vue'
+import AdminState from '@/components/admin/AdminState.vue'
 import AdminSurface from '@/components/admin/AdminSurface.vue'
 import {ref, onMounted, computed, watch} from 'vue';
 import {useMessage, NInput, NButton, NForm, NFormItem} from 'naive-ui';
@@ -554,4 +557,10 @@ onMounted(() => {
     @apply rounded-xl;
   }
 }
+
+
+.blacklist-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-bottom: 1.5rem; }
+.blacklist-primary { background: #0066cc; color: white; padding: .625rem 1rem; border-radius: .625rem; font-weight: 500; }
+.blacklist-cache { margin-top: 1.5rem; }
+.blacklist-cache summary { cursor: pointer; color: var(--admin-secondary); font-size: .875rem; padding: .75rem .25rem; }
 </style>

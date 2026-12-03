@@ -1,6 +1,6 @@
 <template>
   <!-- 页面容器：Apple 风格浅灰背景，暗黑模式深色背景 -->
-  <div class="admin-page min-h-screen bg-[#f5f5f7] dark:bg-black transition-colors duration-300 p-4 sm:p-6 lg:p-8 font-sans">
+  <div class="admin-page article-editor-page min-h-screen bg-[#f5f5f7] dark:bg-black transition-colors duration-300 p-4 sm:p-6 lg:p-8 font-sans">
 
     <!-- Markdown 文件导入入口；实际导入模式在读取文件后选择。 -->
     <input
@@ -25,16 +25,27 @@
       </template>
     </n-modal>
 
+    <div class="editor-taskbar">
+      <button class="editor-secondary" @click="goBack">‹ 返回文章库</button>
+      <div class="editor-modes" aria-label="工作区视图"><button v-for="mode in editorModes" :key="mode.value" :aria-pressed="editorMode === mode.value" @click="editorMode = mode.value">{{ mode.label }}</button></div>
+      <span class="editor-save-status" role="status">{{ saving ? '保存中…' : saveFailed ? '保存失败，请重试' : isDirty ? '有未保存的更改' : '所有更改已保存' }}</span>
+      <button class="editor-secondary" aria-haspopup="dialog" @click="showProperties = true"><Icon icon="sliders-horizontal" :size="15" />文章属性</button>
+      <button class="editor-secondary" @click="triggerMarkdownImport">导入 Markdown</button>
+      <button class="editor-secondary" :disabled="!editForm.content" @click="downloadMarkdown">下载 Markdown</button>
+      <button class="editor-primary" :disabled="saving || articleLoading || articleLoadFailed" @click="saveArticle">{{ saving ? '保存中…' : '保存文章' }}</button>
+    </div>
+    <AdminState v-if="articleLoading" kind="loading" title="正在加载文章…" />
+    <AdminState v-else-if="articleLoadFailed" kind="error" title="无法读取文章" description="请重试后再编辑，避免覆盖原有内容。"><button class="admin-retry" @click="fetchArticle(String(route.params.path))">重新加载</button></AdminState>
     <!-- 主要布局网格 -->
-    <div class="max-w-[1600px] mx-auto grid grid-cols-1 xl:grid-cols-2 gap-6 lg:gap-8 items-start">
+    <div v-else class="editor-workspace" :class="`editor-workspace--${editorMode}`">
 
       <!-- 左侧：编辑区域 -->
-      <div class="flex flex-col gap-6">
+      <div v-show="editorMode !== 'preview'" class="editor-writing flex flex-col gap-6">
 
         <!-- 标题输入块 (突出显示) -->
-        <AdminSurface class="ios-card p-6">
+        <div class="editor-title">
           <label class="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2 ml-1">
-            Title
+            文章标题
           </label>
           <n-input
               v-model:value="editForm.title"
@@ -48,8 +59,54 @@
               <Icon icon="pencil" class="text-gray-400 text-xl" />
             </template>
           </n-input>
-        </AdminSurface>
+        </div>
 
+        <!-- 正文编辑区域 -->
+        <AdminSurface class="ios-card flex flex-col min-h-[500px] relative group">
+          <div class="editor-body-label">Markdown 正文</div>
+          <n-form ref="formRef" :model="editForm" :rules="rules" class="flex-1">
+            <n-form-item path="content" :show-label="false" class="h-full mb-0!" content-class="h-full" feedback-class="hidden">
+              <n-input
+                  v-model:value="editForm.content"
+                  type="textarea"
+                  placeholder="# 开始你的创作..."
+                  class="bg-transparent! font-mono text-[15px] leading-relaxed p-4 h-full!"
+                  :bordered="false"
+                  :autosize="{
+                     minRows: 3,
+                  }"
+              />
+            </n-form-item>
+          </n-form>
+
+          <!-- 底部字符统计模拟 -->
+          <div class="editor-character-count">
+            {{ editForm.content?.length || 0 }} 字符
+          </div>
+        </AdminSurface>
+      </div>
+
+      <!-- 右侧：实时预览 (Sticky) -->
+      <div v-show="editorMode !== 'edit'" class="editor-preview flex flex-col gap-4">
+        <div class="flex items-center justify-between px-2">
+          <h3 class="text-lg font-semibold text-gray-800 dark:text-gray-200 flex items-center gap-2">
+            <Icon icon="eye" class="text-indigo-500" />
+            实时预览
+          </h3>
+          <span class="text-xs px-2 py-1 rounded-md bg-gray-200 dark:bg-gray-800 text-gray-500 font-mono">Preview</span>
+        </div>
+
+        <!-- 模拟 iPad/Paper 效果 -->
+        <AdminSurface class="ios-card flex-1 overflow-hidden flex flex-col">
+          <div class="flex-1 overflow-y-auto custom-scrollbar p-8 bg-white dark:bg-[#1c1c1e]">
+            <div class="max-w-none prose dark:prose-invert prose-slate mx-auto">
+              <MarkdownComponent :content="previewContent" :show-nav="false"/>
+            </div>
+          </div>
+        </AdminSurface>
+      </div>
+
+      <AdminModal v-model:show="showProperties" title="文章属性" style="--admin-modal-width: 34rem">
         <!-- 元数据设置组 (类似 iOS 设置列表风格) -->
         <div class="ios-group">
           <!-- 路径设置 -->
@@ -132,68 +189,19 @@
           </div>
         </div>
 
-        <!-- 正文编辑区域 -->
-        <AdminSurface class="ios-card flex flex-col min-h-[500px] relative group">
-          <!-- 顶部工具栏模拟 -->
-          <div class="h-10 border-b border-gray-100 dark:border-gray-800 flex items-center px-4 gap-3">
-            <div class="flex gap-1.5">
-              <div class="w-3 h-3 rounded-full bg-red-400/80"></div>
-              <div class="w-3 h-3 rounded-full bg-yellow-400/80"></div>
-              <div class="w-3 h-3 rounded-full bg-green-400/80"></div>
-            </div>
-            <span class="text-xs text-gray-400 ml-2">Markdown Mode</span>
-          </div>
 
-          <n-form ref="formRef" :model="editForm" :rules="rules" class="flex-1">
-            <n-form-item path="content" :show-label="false" class="h-full mb-0!" content-class="h-full" feedback-class="hidden">
-              <n-input
-                  v-model:value="editForm.content"
-                  type="textarea"
-                  placeholder="# 开始你的创作..."
-                  class="bg-transparent! font-mono text-[15px] leading-relaxed p-4 h-full!"
-                  :bordered="false"
-                  :autosize="{
-                     minRows: 3,
-                  }"
-              />
-            </n-form-item>
-          </n-form>
-
-          <!-- 底部字符统计模拟 -->
-          <div class="absolute bottom-4 right-4 text-xs text-gray-400 bg-white/80 dark:bg-black/60 backdrop-blur-md px-2 py-1 rounded-lg border border-gray-100 dark:border-gray-700 transition-opacity opacity-0 group-hover:opacity-100">
-            {{ editForm.content?.length || 0 }} characters
-          </div>
-        </AdminSurface>
-      </div>
-
-      <!-- 右侧：实时预览 (Sticky) -->
-      <div class="hidden xl:flex flex-col gap-6 sticky top-24 h-[calc(100vh-8rem)]">
-        <div class="flex items-center justify-between px-2">
-          <h3 class="text-lg font-semibold text-gray-800 dark:text-gray-200 flex items-center gap-2">
-            <Icon icon="eye" class="text-indigo-500" />
-            实时预览
-          </h3>
-          <span class="text-xs px-2 py-1 rounded-md bg-gray-200 dark:bg-gray-800 text-gray-500 font-mono">Preview</span>
-        </div>
-
-        <!-- 模拟 iPad/Paper 效果 -->
-        <AdminSurface class="ios-card flex-1 overflow-hidden flex flex-col shadow-lg border-0 ring-4 ring-gray-200/50 dark:ring-gray-800/50">
-          <div class="flex-1 overflow-y-auto custom-scrollbar p-8 bg-white dark:bg-[#1c1c1e]">
-            <div class="max-w-none prose dark:prose-invert prose-slate mx-auto">
-              <MarkdownComponent :content="previewContent" :show-nav="false"/>
-            </div>
-          </div>
-        </AdminSurface>
-      </div>
+      </AdminModal>
 
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import AdminState from '@/components/admin/AdminState.vue'
+import AdminModal from '@/components/admin/AdminModal.vue'
 import AdminSurface from '@/components/admin/AdminSurface.vue'
-import { ref, computed, onMounted, onBeforeUnmount, defineComponent, h } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useMessage, NForm, NFormItem, NInput, NSelect, NButton, NModal } from 'naive-ui'
 import Icon from '@/components/Icon.vue'
 import { ArticleService } from '../../services/ArticleService'
@@ -222,6 +230,13 @@ const message = useMessage()
 const layoutStore = useLayoutStore()
 
 const saving = ref(false)
+const showProperties = ref(false)
+const articleLoading = ref(Boolean(route.params.path))
+const articleLoadFailed = ref(false)
+const saveFailed = ref(false)
+const editorModes = [{label: '编辑', value: 'edit'}, {label: '预览', value: 'preview'}, {label: '双栏', value: 'split'}] as const
+const editorMode = ref<'edit' | 'preview' | 'split'>('edit')
+const savedForm = ref('')
 const editingArticle = ref<ArticleModel | null>(null)
 const formRef = ref<InstanceType<typeof NForm> | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -240,6 +255,13 @@ const editForm = ref<EditFormType>({
   categoryName: '',
   lastWriteTime: new Date().toISOString(),
 })
+
+savedForm.value = JSON.stringify(editForm.value)
+const isDirty = computed(() => JSON.stringify(editForm.value) !== savedForm.value)
+const protectUnload = (event: BeforeUnloadEvent) => {
+  if (isDirty.value || saving.value) { event.preventDefault(); event.returnValue = ''; }
+}
+onBeforeRouteLeave(() => !saving.value && (!isDirty.value || window.confirm('文章尚未保存，确定放弃更改并离开吗？')))
 
 const authorizationStore = useAuthorizationStore()
 
@@ -269,10 +291,10 @@ const identityOptions = computed(() => {
 // --- Computed ---
 const previewContent = computed(() => {
   return {
-    title: editForm.value.title || 'Untitled',
+    title: editForm.value.title || '无标题文章',
     date: editForm.value.lastWriteTime,
     watch: 0,
-    content: editForm.value.content || '> Start typing to preview...'
+    content: editForm.value.content || '> 输入正文以查看预览…'
   }
 })
 
@@ -393,6 +415,8 @@ const downloadMarkdown = () => {
 }
 
 const fetchArticle = async (path: string) => {
+  articleLoading.value = true
+  articleLoadFailed.value = false
   try {
     const article = await ArticleService.getArticleByPath(path)
     editingArticle.value = article
@@ -405,13 +429,18 @@ const fetchArticle = async (path: string) => {
       categoryName: article.categoryName || '',
       lastWriteTime: article.lastWriteTime || new Date().toISOString(),
     }
+    savedForm.value = JSON.stringify(editForm.value)
   } catch (error) {
+    articleLoadFailed.value = true
     message.error('获取文章失败: ' + (error instanceof Error ? error.message : String(error)))
+  } finally {
+    articleLoading.value = false
   }
 }
 
 const saveArticle = async () => {
-  if (!formRef.value) return
+  if (!formRef.value || saving.value || articleLoading.value || articleLoadFailed.value) return
+  if (!editForm.value.title.trim() || !editForm.value.path.trim()) { message.warning('请填写文章标题和路径 ID'); editorMode.value = 'edit'; if (!editForm.value.path.trim()) showProperties.value = true; return }
   try {
     await formRef.value.validate()
   } catch (error) {
@@ -421,23 +450,26 @@ const saveArticle = async () => {
 
   try {
     saving.value = true
+    saveFailed.value = false
+    const snapshot = JSON.stringify(editForm.value)
     const dto = {
       title: editForm.value.title,
       content: editForm.value.content,
       identity: editForm.value.identity,
-      visibleToDepartment: editForm.value.visibleToDepartment,
+      visibleToDepartment: editForm.value.visibleToDepartment ?? undefined,
       category: editForm.value.categoryName,
     }
 
     if (editingArticle.value) {
-      await ArticleService.updateArticle(editForm.value.path, dto as ArticleUpdateDto)
+      await ArticleService.updateArticle(editForm.value.path, dto satisfies ArticleUpdateDto)
       message.success('已更新')
     } else {
-      await ArticleService.createArticle({ ...dto, path: editForm.value.path } as ArticleCreateDto)
+      editingArticle.value = await ArticleService.createArticle({ ...dto, path: editForm.value.path } satisfies ArticleCreateDto)
       message.success('已发布')
     }
-    goBack()
+    savedForm.value = snapshot
   } catch (error) {
+    saveFailed.value = true
     message.error('保存失败: ' + (error instanceof Error ? error.message : String(error)))
   } finally {
     saving.value = false
@@ -446,52 +478,8 @@ const saveArticle = async () => {
 
 // --- Lifecycle ---
 onMounted(async () => {
-  layoutStore.setShowPageActions(true)
-
-  // Custom Actions Component (Apple Style Buttons)
-  const ActionsComponent = defineComponent({
-    setup() {
-      return () => h('div', { class: 'flex items-center justify-end space-x-3' }, [
-        // Markdown 文件操作
-        h('button', {
-          class: 'group w-10 h-10 rounded-full bg-gray-200/60 dark:bg-gray-700/60 hover:bg-gray-300 dark:hover:bg-gray-600 flex items-center justify-center transition-all backdrop-blur-sm active:scale-95',
-          onClick: triggerMarkdownImport,
-          title: '导入 Markdown'
-        }, [
-          h(Icon, { icon: 'upload', class: 'text-gray-500 dark:text-gray-300 w-5 h-5' })
-        ]),
-        h('button', {
-          class: 'group w-10 h-10 rounded-full bg-gray-200/60 dark:bg-gray-700/60 hover:bg-gray-300 dark:hover:bg-gray-600 flex items-center justify-center transition-all backdrop-blur-sm active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed',
-          onClick: downloadMarkdown,
-          disabled: !editForm.value.content,
-          title: '下载 Markdown'
-        }, [
-          h(Icon, { icon: 'download', class: 'text-gray-500 dark:text-gray-300 w-5 h-5' })
-        ]),
-        // Cancel Button - Circle with Icon
-        h('button', {
-          class: 'group w-10 h-10 rounded-full bg-gray-200/60 dark:bg-gray-700/60 hover:bg-gray-300 dark:hover:bg-gray-600 flex items-center justify-center transition-all backdrop-blur-sm active:scale-95',
-          onClick: goBack
-        }, [
-          h(Icon, {
-            icon: 'circle-x',
-            class: 'text-gray-500 dark:text-gray-300 w-6 h-6 group-hover:text-gray-700 dark:group-hover:text-white transition-colors'
-          }),
-        ]),
-        // Save Button - Blue Pill
-        h('button', {
-          class: 'h-10 px-6 rounded-full bg-[#007AFF] hover:bg-[#0071E3] dark:bg-[#0A84FF] active:scale-95 shadow-sm hover:shadow flex items-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed',
-          onClick: saveArticle,
-          disabled: saving.value
-        }, [
-          h('span', { class: 'text-white font-medium text-[15px]' }, saving.value ? 'Saving...' : 'Done'),
-          !saving.value && h(Icon, { icon: 'check-check', class: 'text-white w-5 h-5' })
-        ])
-      ])
-    }
-  })
-
-  layoutStore.setActionsComponent(ActionsComponent)
+  window.addEventListener('beforeunload', protectUnload)
+  layoutStore.setShowPageActions(false)
 
   await Promise.all([fetchCategoryOptions(), fetchDepartmentOptions()])
   const articlePath = route.params.path as string
@@ -506,6 +494,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', protectUnload)
   layoutStore.clearPageHeader()
 })
 </script>
@@ -650,4 +639,31 @@ onBeforeUnmount(() => {
 .dark .ios-list-item {
   border-color: rgb(31, 41, 55);
 }
+
+
+.editor-taskbar { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem; margin-bottom: 1.5rem; }
+.editor-secondary, .editor-primary { padding: .625rem .875rem; border-radius: .625rem; font-size: .8125rem; }
+.editor-secondary { background: var(--admin-raised); color: var(--admin-text); }
+.editor-primary { background: #0066cc; color: white; font-weight: 600; }
+.editor-taskbar button:disabled { opacity: .5; cursor: not-allowed; }
+.editor-save-status { flex: 1; color: var(--admin-secondary); font-size: .75rem; min-width: 8rem; }
+.editor-modes { display: flex; padding: .1875rem; background: var(--admin-raised); border-radius: .625rem; }
+.editor-modes button { padding: .375rem .75rem; border-radius: .4375rem; font-size: .8125rem; }
+.editor-modes button[aria-pressed=true] { background: var(--admin-surface); box-shadow: 0 1px 3px #00000015; }
+.editor-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; max-width: 100rem; margin-inline: auto; }
+.editor-writing, .editor-preview { min-width: 0; }
+.editor-properties summary { font-size: .8125rem; font-weight: 600; color: var(--admin-secondary); padding: 0 .5rem .75rem; cursor: pointer; }
+.editor-body-label { padding: .75rem 1rem; border-bottom: 1px solid var(--admin-border); font-size: .75rem; color: var(--admin-secondary); }
+.editor-character-count { padding: .625rem 1rem; text-align: right; color: var(--admin-secondary); font-size: .75rem; }
+.editor-preview { min-height: 32rem; }
+.editor-title { padding: .5rem 0; }
+.editor-title :deep(.n-input__textarea-el) { font-size: 1.75rem; font-weight: 600; line-height: 1.25; }
+.article-editor-page { container-type: inline-size; }
+.editor-workspace--edit, .editor-workspace--preview { max-width: 56rem; }
+.editor-secondary { display: inline-flex; align-items: center; gap: .375rem; }
+@container (min-width: 60rem) {
+  .editor-workspace--split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .editor-workspace--split .editor-preview { position: sticky; top: 1rem; max-height: calc(100dvh - 8rem); overflow: auto; }
+}
+@container (max-width: 59.99rem) { .editor-workspace--split { gap: 1.5rem; } }
 </style>
