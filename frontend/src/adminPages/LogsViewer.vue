@@ -91,7 +91,7 @@
             <thead
                 class="bg-slate-50/80 dark:bg-slate-800/30 backdrop-blur sticky top-0 z-9 text-xs uppercase tracking-wider text-slate-500 font-semibold">
             <tr>
-              <th class="px-6 py-4 w-48">时间戳</th>
+              <th class="px-6 py-4 w-48">时间戳（本地时间）</th>
               <th class="px-6 py-4 w-32 text-center">级别</th>
               <th class="px-6 py-4">消息</th>
               <th class="px-6 py-4 w-24 text-right">操作</th>
@@ -291,7 +291,8 @@ import {
   NSelect, NButton, NModal, NPagination, NInputNumber, useMessage
 } from 'naive-ui'
 import Icon from '@/components/Icon.vue'
-import {LogsService, type LogEntry, type LogDistribution} from '../services/LogsService'
+import {LogsService, type LogEntry} from '../services/LogsService'
+import {parseLogTimestamp, buildLocalLogDistribution, type LogTimeRange} from '@/utils/logTime'
 import {useLayoutStore} from '../stores/LayoutStore'
 import {useAuthorizationStore} from '../stores/Authorization'
 import * as echarts from 'echarts'
@@ -308,11 +309,10 @@ const statisticsLoading = ref<boolean>(false)
 // 筛选与分页
 const searchKeyword = ref<string>('')
 const selectedLevel = ref<string | null>(null)
-const selectedQuickTimeRange = ref<string | null>('today') // 默认选中 'today'
+const selectedQuickTimeRange = ref<LogTimeRange>('today') // 默认选中 'today'
 const currentPage = ref<number>(1)
 const pageSize = ref<number>(20)
-const totalLogs = ref<number>(0)
-const totalPages = ref<number>(1)
+const totalLogs = computed(() => logs.value.length)
 
 // 详情与模态框
 const selectedLog = ref<LogEntry | null>(null)
@@ -331,7 +331,7 @@ const chartDom = ref<HTMLElement | null>(null)
 let chartInstance: echarts.ECharts | null = null
 
 // 日志分布数据状态
-const logDistributionData = ref<LogDistribution[]>([])
+const logDistributionData = computed(() => buildLocalLogDistribution(logs.value, selectedQuickTimeRange.value))
 const chartLoading = ref<boolean>(false)
 
 // Store & Hooks
@@ -357,7 +357,7 @@ const logLevelOptions = [
   {label: '跟踪', value: 'Trace'}
 ]
 
-const quickTimeRanges = [
+const quickTimeRanges: {label: string; value: LogTimeRange}[] = [
   {label: '今天', value: 'today'},
   {label: '昨天', value: 'yesterday'},
   {label: '最近7天', value: '7days'},
@@ -383,7 +383,7 @@ const getBadgeStyle = (level: string) => {
 }
 
 const formatDateTime = (dateString: string): string => {
-  const date = new Date(dateString)
+  const date = parseLogTimestamp(dateString)
   return date.toLocaleString('zh-CN', {
     month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
     hour12: false
@@ -394,51 +394,42 @@ const formatDateTime = (dateString: string): string => {
 // Logic Actions
 // ---------------------------------------------------------
 
-const applyQuickTimeRange = (range: string) => {
+const applyQuickTimeRange = (range: LogTimeRange) => {
   if (selectedQuickTimeRange.value === range) return
   selectedQuickTimeRange.value = range
   applyFilters()
 }
 
-// 将 computed 简化为直接返回
-const paginatedLogs = computed(() => logs.value)
+const paginatedLogs = computed(() => logs.value.slice((currentPage.value - 1) * pageSize.value, currentPage.value * pageSize.value))
+let logsRequest = 0
 
 const getLogs = async (): Promise<void> => {
-  if (loading.value) return
+  const request = ++logsRequest
   loading.value = true
   loadFailed.value = false
+  logs.value = []
+  void updateChart()
 
   try {
-    // 解析时间参数，适配后端接口逻辑
-    let timeRangeParam: string | undefined = selectedQuickTimeRange.value || undefined
-
-    // 简单处理: 如果是 days 才去提取数字，否则传 original string
-    if (timeRangeParam && timeRangeParam.endsWith('days') && !timeRangeParam.startsWith('today')) {
-      const daysMatch = timeRangeParam.match(/^(\d+)days$/)
-      if (daysMatch) {
-        timeRangeParam = daysMatch[1]
-      }
-    }
-
-    const response = await LogsService.getRecentLogs(
-        currentPage.value,
-        pageSize.value,
-        searchKeyword.value,
-        selectedLevel.value || undefined,
-        timeRangeParam
-    )
-    logs.value = response.data
-    totalLogs.value = response.totalCount
-    totalPages.value = response.totalPages
+    const response = await LogsService.getLocalRangeLogs({
+      range: selectedQuickTimeRange.value,
+      searchTerm: searchKeyword.value,
+      levelFilter: selectedLevel.value || undefined,
+      isCurrent: () => request === logsRequest
+    })
+    if (request !== logsRequest) return
+    logs.value = response
+    currentPage.value = 1
 
     // 数据更新后刷新图表
     void updateChart()
   } catch (error) {
+    if (request !== logsRequest) return
     loadFailed.value = true
     console.error('Failed to fetch logs:', error)
     message.error('加载日志失败')
   } finally {
-    loading.value = false
+    if (request === logsRequest) loading.value = false
   }
 }
 
@@ -449,15 +440,13 @@ const applyFilters = async () => {
   await getLogs()
 }
 
-const handlePageChange = async (page: number) => {
+const handlePageChange = (page: number) => {
   currentPage.value = page
-  await getLogs()
 }
 
-const handlePageSizeChange = async (size: number) => {
+const handlePageSizeChange = (size: number) => {
   pageSize.value = size
   currentPage.value = 1
-  await getLogs()
 }
 
 const showLogDetails = (log: LogEntry) => {
@@ -517,20 +506,7 @@ const updateChart = async () => {
   chartLoading.value = true
 
   try {
-    // 解析时间参数，适配后端接口逻辑
-    let timeRangeParam: string | undefined = selectedQuickTimeRange.value || undefined
-
-    // 简单处理: 如果是 days 才去提取数字，否则传 original string
-    if (timeRangeParam && timeRangeParam.endsWith('days') && !timeRangeParam.startsWith('today')) {
-      const daysMatch = timeRangeParam.match(/^(\d+)days$/)
-      if (daysMatch) {
-        timeRangeParam = daysMatch[1]
-      }
-    }
-
-    // 调用API获取真实数据
-    const distribution = await LogsService.getLogDistribution(timeRangeParam || 'today')
-    logDistributionData.value = distribution
+    const distribution = logDistributionData.value
 
     // 准备图表数据
     const timePoints = distribution.map(item => item.timePoint)
@@ -648,6 +624,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  logsRequest++
   layoutStore.clearPageHeader()
   window.removeEventListener('resize', resizeChart)
 })

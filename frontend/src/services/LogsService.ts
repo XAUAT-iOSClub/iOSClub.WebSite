@@ -1,5 +1,6 @@
 import {url} from './Url';
 import {apiRequest} from './ApiService';
+import {getLogTimeBounds, parseLogTimestamp, type LogTimeRange} from '../utils/logTime';
 
 /**
  * 日志级别枚举
@@ -118,6 +119,29 @@ export interface PaginatedResponse<T> {
  * 日志服务类 - 处理日志相关的API调用
  */
 export class LogsService {
+    static async getLocalRangeLogs(options: {
+        range: LogTimeRange;
+        searchTerm?: string;
+        levelFilter?: string;
+        isCurrent?: () => boolean;
+    }): Promise<LogEntry[]> {
+        const {start, end} = getLogTimeBounds(options.range);
+        const logs: LogEntry[] = [];
+        // 不传 timeRange，避免后端按服务器本地时间提前丢弃边界日志。
+        for (let page = 1; ; page++) {
+            if (options.isCurrent && !options.isCurrent()) return [];
+            const response = await this.getRecentLogs(page, 100, options.searchTerm, options.levelFilter);
+            let reachedStart = false;
+            for (const log of response.data) {
+                const timestamp = parseLogTimestamp(log.timestamp).getTime();
+                if (timestamp < start) reachedStart = true;
+                if (timestamp >= start && timestamp < end) logs.push(log);
+            }
+            // 接口按时间倒序返回；越过起点后无需继续读取历史记录。
+            if (reachedStart || response.data.length === 0 || page >= response.totalPages) return logs;
+        }
+    }
+
     /**
      * 获取最近的日志条目，支持分页和多条件搜索
      * @param pageIndex 页码，从1开始，默认为1
