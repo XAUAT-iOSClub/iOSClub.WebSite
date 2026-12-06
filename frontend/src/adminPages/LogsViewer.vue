@@ -637,7 +637,7 @@ onBeforeUnmount(() => {
 .apple-card {
   background: white;
   border-radius: 1.5rem; /* rounded-3xl equivalent or 2xl */
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px -1px rgba(0, 0, 0, 0.02);
+  box-shadow: none;
   transition: all 0.3s ease;
   border: 1px solid rgba(226, 232, 240, 0.8);
 }

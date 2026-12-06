@@ -290,7 +290,7 @@ onMounted(async () => {
 
 .sortable-drag {
   background-color: #FFFFFF;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
+  box-shadow: none;
   z-index: 50;
   transform: scale(1.02);
   border-radius: 0;
@@ -304,7 +304,7 @@ onMounted(async () => {
 
 .dark .sortable-drag {
   background-color: #1C1C1E;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+  box-shadow: none;
 }
 
 /* 平滑过渡 */

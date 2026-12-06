@@ -690,7 +690,7 @@ onBeforeUnmount(() => {
   font-size: 13px;
   color: #86868b;
   margin-bottom: 6px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 /* 滚动条美化 (可选) */

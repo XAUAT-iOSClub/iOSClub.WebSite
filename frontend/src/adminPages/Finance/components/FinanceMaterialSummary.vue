@@ -40,13 +40,13 @@ const conditions = computed(() => {
 h3 { font-size: 1rem; font-weight: 600; margin-bottom: 1.25rem; }
 dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: .625rem 0; }
 dt { color: var(--admin-secondary); font-size: .8125rem; }
-dd { font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; font-weight: 500; }
+dd { font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; font-weight: 600; }
 .material-total { border-top: 1px solid var(--admin-border); margin-top: .625rem; padding-top: 1rem; flex-wrap: wrap; }
 .material-total dd { font-size: 1.75rem; font-weight: 600; letter-spacing: -.02em; }
 .summary-note { font-size: .75rem; line-height: 1.6; color: var(--admin-secondary); margin: .75rem 0; }
 .summary-conditions { background: var(--admin-raised); padding: .875rem; border-radius: .75rem; font-size: .8125rem; line-height: 1.6; margin-top: 1rem; }
 .summary-conditions p { font-weight: 600; }
 ul { list-style: disc; padding-left: 1rem; margin-top: .375rem; }
-.summary-confirm { width: 100%; background: #0066cc; color: white; padding: .75rem 1rem; border-radius: .625rem; font-weight: 600; margin-top: .75rem; }
+.summary-confirm { width: 100%; background: var(--admin-primary-fill); color: white; padding: .75rem 1rem; border-radius: .625rem; font-weight: 600; margin-top: .75rem; }
 .summary-confirm:disabled { background: var(--admin-raised); color: var(--admin-secondary); cursor: not-allowed; }
 </style>

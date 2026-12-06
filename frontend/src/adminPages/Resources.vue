@@ -413,28 +413,28 @@ onBeforeUnmount(() => {
 
 /* Buttons */
 .apple-button-primary {
-  background: linear-gradient(180deg, #007AFF 0%, #0062CC 100%);
+  background: var(--admin-primary-fill);
   color: white;
-  font-weight: 500;
+  font-weight: 600;
   padding: 0.6rem 1.2rem;
   border-radius: 9999px;
   transition: all 0.2s ease;
-  box-shadow: 0 2px 5px rgba(0, 122, 255, 0.2);
+  box-shadow: none;
 }
 
 .apple-button-primary:hover {
-  box-shadow: 0 4px 12px rgba(0, 122, 255, 0.3);
-  transform: translateY(-1px);
+  box-shadow: none;
+
 }
 
 .apple-button-primary:active {
-  transform: scale(0.98);
+  transform: scale(.95);
 }
 
 .apple-button-secondary {
   background-color: rgba(0,0,0,0.05);
   color: #333;
-  font-weight: 500;
+  font-weight: 600;
   padding: 0.6rem 1.2rem;
   border-radius: 9999px;
   transition: background-color 0.2s;
@@ -499,11 +499,11 @@ onBeforeUnmount(() => {
 
 
 .resource-count { color: var(--admin-secondary); font-size: .8125rem; margin: 0 .25rem 1rem; }
-.resource-more { display: grid; place-items: center; min-width: 2.25rem; min-height: 2.25rem; border-radius: .625rem; color: var(--admin-secondary); }
+.resource-more { display: grid; place-items: center; min-width: 2.25rem; min-height: 2.25rem; border-radius: var(--admin-radius-utility); color: var(--admin-secondary); }
 .resource-more:hover { background: var(--admin-raised); }
-.apple-input { box-shadow: none !important; border-radius: .625rem; }
+.apple-input { box-shadow: none !important; border-radius: var(--admin-radius-action); }
 .apple-input:focus-visible { outline: 2px solid var(--admin-accent); outline-offset: 2px; }
-.apple-button-primary { background: #0066cc; box-shadow: none; border-radius: .625rem; }
+.apple-button-primary { background: var(--admin-primary-fill); box-shadow: none; border-radius: var(--admin-radius-action); }
 .apple-card h3 { overflow-wrap: anywhere; }
 @media(pointer: coarse) { .resource-more { min-height: 2.75rem; min-width: 2.75rem; } }
 </style>

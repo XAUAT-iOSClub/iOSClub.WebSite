@@ -1467,7 +1467,7 @@ onBeforeUnmount(() => {
 .apple-btn {
   padding: 8px 16px;
   border-radius: 9999px; /* Pill shape */
-  font-weight: 500;
+  font-weight: 600;
   font-size: 14px;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   display: inline-flex;
@@ -1479,9 +1479,9 @@ onBeforeUnmount(() => {
 }
 
 .apple-btn.primary {
-  background-color: #007AFF; /* System Blue */
+  background-color: var(--admin-primary-fill); /* System Blue */
   color: white;
-  box-shadow: 0 2px 6px rgba(0, 122, 255, 0.3);
+  box-shadow: none;
 }
 
 .apple-btn.secondary {
@@ -1498,7 +1498,7 @@ onBeforeUnmount(() => {
   padding: 4px 10px;
   font-size: 12px;
   border-radius: 8px;
-  font-weight: 500;
+  font-weight: 600;
   transition: opacity 0.2s;
 }
 
@@ -1582,7 +1582,7 @@ onBeforeUnmount(() => {
 
 .dark .apple-item-card {
   background-color: #1C1C1E;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  box-shadow: none;
 }
 
 .dark .apple-item-card:hover {
@@ -1655,6 +1655,6 @@ onBeforeUnmount(() => {
 .department-insights summary span { color: var(--admin-secondary); font-size: .8125rem; font-weight: 400; margin-left: .75rem; }
 .apple-btn, .apple-btn-sm, .apple-chip { border-radius: .625rem; }
 .apple-chip { background: var(--admin-raised); color: var(--admin-text); }
-.apple-btn.primary, .apple-btn-sm.primary { background: #0066cc; box-shadow: none; }
+.apple-btn.primary, .apple-btn-sm.primary { background: var(--admin-primary-fill); box-shadow: none; }
 :deep(.apple-tabs .n-tabs-nav-scroll-content) { max-width: 100%; }
 </style>

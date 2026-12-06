@@ -319,7 +319,7 @@ onBeforeUnmount(() => {
 .apple-btn {
   padding: 8px 16px;
   border-radius: 9999px;
-  font-weight: 500;
+  font-weight: 600;
   font-size: 14px;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   display: inline-flex;
@@ -331,9 +331,9 @@ onBeforeUnmount(() => {
 }
 
 .apple-btn.primary {
-  background-color: #007AFF;
+  background-color: var(--admin-primary-fill);
   color: white;
-  box-shadow: 0 2px 6px rgba(0, 122, 255, 0.3);
+  box-shadow: none;
 }
 
 .apple-btn.secondary {
@@ -377,5 +377,5 @@ onBeforeUnmount(() => {
 .permission-change span, .permission-change p { color: var(--admin-secondary); }
 .permission-change strong { font-weight: 600; }
 .apple-btn { border-radius: .625rem; }
-.apple-btn.primary { background: #0066cc; box-shadow: none; }
+.apple-btn.primary { background: var(--admin-primary-fill); box-shadow: none; }
 </style>

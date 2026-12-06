@@ -45,7 +45,7 @@
               基本资料
             </h3>
             <AdminSurface
-                class="bg-white dark:bg-[#1C1C1E] rounded-xl overflow-hidden shadow-sm border border-gray-200/50 dark:border-gray-800">
+                class="profile-group overflow-hidden">
 
               <!-- 姓名 -->
               <div class="group-row">
@@ -122,7 +122,7 @@
               学籍信息
             </h3>
             <AdminSurface
-                class="bg-white dark:bg-[#1C1C1E] rounded-xl overflow-hidden shadow-sm border border-gray-200/50 dark:border-gray-800">
+                class="profile-group overflow-hidden">
 
               <!-- 学号 -->
               <div class="group-row">
@@ -193,7 +193,7 @@
               联系方式
             </h3>
             <AdminSurface
-                class="bg-white dark:bg-[#1C1C1E] rounded-xl overflow-hidden shadow-sm border border-gray-200/50 dark:border-gray-800">
+                class="profile-group overflow-hidden">
 
               <!-- 手机 -->
               <div class="group-row">
@@ -507,7 +507,7 @@ onBeforeUnmount(() => {
 .profile-content { width: 100%; margin-inline: auto; }
 .profile-sections { display: grid; gap: 1.5rem; }
 .profile-summary { display: flex; align-items: center; gap: .875rem; padding: .25rem 1rem; }
-.profile-avatar { flex: 0 0 3.25rem; height: 3.25rem; display: grid; place-items: center; background: var(--admin-selection); color: var(--admin-accent); border-radius: 50%; font-size: 1.375rem; font-weight: 500; }
+.profile-avatar { flex: 0 0 3.25rem; height: 3.25rem; display: grid; place-items: center; background: var(--admin-selection); color: var(--admin-accent); border-radius: 50%; font-size: 1.375rem; font-weight: 600; }
 .profile-summary h1 { font-size: 1.25rem; font-weight: 600; line-height: 1.3; }
 .profile-identity { color: var(--admin-secondary); font-size: .8125rem; margin-top: .25rem; overflow-wrap: anywhere; }
 .profile-form { display: grid; gap: 1.5rem; }
@@ -534,8 +534,9 @@ onBeforeUnmount(() => {
 .row-content :deep(.n-base-selection-overlay) { justify-content: flex-end; text-align: right; padding-left: 0; }
 .row-content :deep(.n-base-selection-overlay__wrapper) { margin-left: auto; }
 .profile-security-action { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 3rem; padding: .75rem 1rem; border-radius: 1.125rem; background: var(--admin-surface); color: var(--admin-accent); }
-.profile-save-bar { position: sticky; bottom: 1rem; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; padding: .875rem 1rem; border: 1px solid var(--admin-border); border-radius: 1rem; background: var(--admin-chrome); backdrop-filter: blur(20px); box-shadow: var(--admin-shadow); }
-.profile-save { padding: .5rem 1rem; background: #0066cc; color: white; border-radius: .625rem; font-weight: 600; }
+.profile-save-bar { position: sticky; bottom: 1rem; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; padding: .875rem 1rem; border: 1px solid var(--admin-border); border-radius: 1rem; background: var(--admin-chrome); backdrop-filter: blur(20px); box-shadow: none; }
+.profile-group { border-radius: var(--admin-radius-card); }
+.profile-save { padding: .5rem 1rem; background: var(--admin-primary-fill); color: white; border-radius: var(--admin-radius-action); font-weight: 600; }
 .profile-save:disabled { opacity: .6; }
 @media(max-width: 479px) { .profile-summary { padding-inline: 0; } .row-label { flex-basis: 5.75rem; } }
 @media(prefers-reduced-transparency: reduce) { .profile-save-bar { background: var(--admin-surface); backdrop-filter: none; } }

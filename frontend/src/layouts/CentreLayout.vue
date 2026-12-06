@@ -51,7 +51,12 @@ const overrides = computed<GlobalThemeOverrides>(() => ({
     borderColor: isDark.value ? '#37373c' : '#ececef',
     borderRadius: '14px',
   },
-  Button: { fontWeight: '500', borderRadiusMedium: '10px' },
+  Button: {
+    fontWeight: '600', borderRadiusMedium: '10px',
+    colorPrimary: '#0066cc', colorHoverPrimary: '#0071e3', colorPressedPrimary: '#0055aa',
+    textColorPrimary: '#ffffff', textColorHoverPrimary: '#ffffff', textColorPressedPrimary: '#ffffff',
+    borderPrimary: '1px solid #0066cc', borderHoverPrimary: '1px solid #0071e3', borderPressedPrimary: '1px solid #0055aa',
+  },
 }))
 function resize() { layoutStore.handleResize() }
 onMounted(() => {

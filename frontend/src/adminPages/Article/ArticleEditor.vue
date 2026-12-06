@@ -509,7 +509,7 @@ onBeforeUnmount(() => {
   border: 1px solid rgba(229, 231, 235, 0.6);
   overflow: hidden;
   transition: all 0.3s ease;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  box-shadow: none;
 }
 
 .dark .ios-card {
@@ -581,7 +581,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 0.75rem;
   font-size: 0.875rem;
-  font-weight: 500;
+  font-weight: 600;
   color: rgb(55, 65, 81);
 }
 
@@ -644,12 +644,12 @@ onBeforeUnmount(() => {
 .editor-taskbar { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem; margin-bottom: 1.5rem; }
 .editor-secondary, .editor-primary { padding: .625rem .875rem; border-radius: .625rem; font-size: .8125rem; }
 .editor-secondary { background: var(--admin-raised); color: var(--admin-text); }
-.editor-primary { background: #0066cc; color: white; font-weight: 600; }
+.editor-primary { background: var(--admin-primary-fill); color: white; font-weight: 600; }
 .editor-taskbar button:disabled { opacity: .5; cursor: not-allowed; }
 .editor-save-status { flex: 1; color: var(--admin-secondary); font-size: .75rem; min-width: 8rem; }
 .editor-modes { display: flex; padding: .1875rem; background: var(--admin-raised); border-radius: .625rem; }
 .editor-modes button { padding: .375rem .75rem; border-radius: .4375rem; font-size: .8125rem; }
-.editor-modes button[aria-pressed=true] { background: var(--admin-surface); box-shadow: 0 1px 3px #00000015; }
+.editor-modes button[aria-pressed=true] { background: var(--admin-surface); box-shadow: none; }
 .editor-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; max-width: 100rem; margin-inline: auto; }
 .editor-writing, .editor-preview { min-width: 0; }
 .editor-properties summary { font-size: .8125rem; font-weight: 600; color: var(--admin-secondary); padding: 0 .5rem .75rem; cursor: pointer; }

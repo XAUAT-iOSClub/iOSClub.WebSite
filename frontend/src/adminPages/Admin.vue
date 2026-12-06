@@ -1,8 +1,6 @@
 <template>
   <div class="admin-page dashboard-container min-h-screen transition-colors duration-300">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-
-      <AdminPageHeading title="数据概览" :description="formatDate(new Date())" />
       <AdminState v-if="statisticsError" kind="error" title="核心数据暂不可用" description="请重试获取最新数据。">
         <button class="admin-retry" @click="fetchData">重新加载</button>
       </AdminState>
@@ -347,7 +345,7 @@ onBeforeUnmount(() => {
   background-color: rgba(255, 255, 255, 0.95);
   backdrop-filter: blur(20px);
   border: 1px solid rgba(0, 0, 0, 0.05);
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+  box-shadow: none;
   z-index: 50;
 }
 
@@ -365,7 +363,7 @@ onBeforeUnmount(() => {
 .dark .apple-dropdown {
   background-color: #252525;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+  box-shadow: none;
 }
 
 .font-display {

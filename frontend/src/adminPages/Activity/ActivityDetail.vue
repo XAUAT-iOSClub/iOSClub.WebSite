@@ -428,11 +428,11 @@ onBeforeUnmount(() => { layoutStore.clearPageHeader() })
 }
 
 .apple-btn {
-  padding: 8px 16px; border-radius: 9999px; font-weight: 500; font-size: 14px;
+  padding: 8px 16px; border-radius: 9999px; font-weight: 600; font-size: 14px;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); display: inline-flex; align-items: center; width: fit-content;
 }
 .apple-btn:active { transform: scale(0.96); }
-.apple-btn.primary { background-color: #007AFF; color: white; box-shadow: 0 2px 6px rgba(0, 122, 255, 0.3); }
+.apple-btn.primary { background-color: var(--admin-primary-fill); color: white; box-shadow: none; }
 .apple-btn.secondary { background-color: rgba(0, 0, 0, 0.05); color: #1d1d1f; }
 :deep(.apple-table .n-data-table-tr:last-child .n-data-table-td) { border-bottom: none; }
 
@@ -449,5 +449,5 @@ onBeforeUnmount(() => { layoutStore.clearPageHeader() })
 .registration-content { display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap; }
 .registration-content .flex.gap-3 { flex-wrap: wrap; }
 .apple-btn { border-radius: .625rem; }
-.apple-btn.primary { background: #0066cc; box-shadow: none; }
+.apple-btn.primary { background: var(--admin-primary-fill); box-shadow: none; }
 </style>

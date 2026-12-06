@@ -9,6 +9,8 @@ defineProps<{ title: string; description?: string }>()
 </template>
 <style scoped>
 .admin-page-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem; }
-h2 { color: var(--admin-text); font-size: 1.625rem; font-weight: 650; line-height: 1.2; letter-spacing: -.035em; }
-p { color: var(--admin-secondary); font-size: .8125rem; line-height: 1.6; margin-top: .375rem; }
+h2 { color: var(--admin-text); font-family: "SF Pro Display", system-ui, -apple-system, sans-serif; font-size: 2.5rem; font-weight: 600; line-height: 1.2; letter-spacing: -.035em; }
+p { color: var(--admin-secondary); font-size: 1.0625rem; line-height: 1.47; margin-top: .375rem; }
+@media (max-width: 640px) { h2 { font-size: 2.125rem; } }
+@media (max-width: 419px) { h2 { font-size: 1.75rem; } }
 </style>

@@ -152,8 +152,8 @@ onBeforeUnmount(() => {
 .library-search:focus-within { outline: 2px solid var(--admin-accent); outline-offset: 2px; }
 select { padding: .625rem .75rem; background: var(--admin-surface); border: 1px solid var(--admin-border); border-radius: .625rem; max-width: 100%; }
 .library-actions { margin-left: auto; display: flex; gap: .5rem; }
-.library-primary, .library-secondary { padding: .625rem 1rem; border-radius: .625rem; font-weight: 500; }
-.library-primary { background: #0066cc; color: white; }
+.library-primary, .library-secondary { padding: .625rem 1rem; border-radius: .625rem; font-weight: 600; }
+.library-primary { background: var(--admin-primary-fill); color: white; }
 .library-secondary { background: var(--admin-raised); color: var(--admin-text); }
 .library-count { margin: 1rem .25rem; font-size: .8125rem; color: var(--admin-secondary); }
 .library-surface { overflow: hidden; }

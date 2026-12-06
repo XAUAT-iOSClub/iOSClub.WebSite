@@ -292,11 +292,11 @@ onBeforeUnmount(() => { layoutStore.clearPageHeader() })
 }
 
 .apple-btn {
-  padding: 8px 16px; border-radius: 9999px; font-weight: 500; font-size: 14px;
+  padding: 8px 16px; border-radius: 9999px; font-weight: 600; font-size: 14px;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); display: inline-flex; align-items: center;
 }
 .apple-btn:active { transform: scale(0.96); }
-.apple-btn.primary { background-color: #007AFF; color: white; box-shadow: 0 2px 6px rgba(0, 122, 255, 0.3); }
+.apple-btn.primary { background-color: var(--admin-primary-fill); color: white; box-shadow: none; }
 .apple-btn.secondary { background-color: rgba(0, 0, 0, 0.05); color: #1d1d1f; }
 :deep(.apple-table .n-data-table-tr:last-child .n-data-table-td) { border-bottom: none; }
 
@@ -314,7 +314,7 @@ onBeforeUnmount(() => { layoutStore.clearPageHeader() })
   .activity-card { padding: 16px; }
   .activity-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
   .activity-card-heading h3 { min-width: 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
-  .activity-status { flex-shrink: 0; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; }
+  .activity-status { flex-shrink: 0; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
   .activity-details { display: grid; gap: 8px; margin-top: 14px; font-size: 13px; }
   .activity-details div { display: flex; gap: 12px; }
   .activity-details dt { flex-shrink: 0; color: #8e8e93; }
@@ -331,6 +331,6 @@ onBeforeUnmount(() => { layoutStore.clearPageHeader() })
 .activity-toolbar { box-shadow: none; }
 .activity-filters { max-width: 100%; overflow-x: auto; flex-shrink: 0; }
 .activity-filters button { white-space: nowrap; }
-:deep(.apple-table .n-data-table-th) { font-size: .75rem; font-weight: 500; }
+:deep(.apple-table .n-data-table-th) { font-size: .75rem; font-weight: 600; }
 :deep(.apple-table .n-data-table-td) { padding-block: 1rem; }
 </style>

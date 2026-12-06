@@ -27,7 +27,7 @@ const actions = [{ label: '删除文章…', key: 'remove' }]
 .document-row:last-child { border-bottom: 0; }
 .document-row:hover { background: var(--admin-raised); }
 .document-head { color: var(--admin-secondary); font-size: .75rem; padding-block: .75rem; }
-.document-title { text-align: left; font-weight: 600; font-size: .9375rem; color: var(--admin-text); overflow-wrap: anywhere; }
+.document-title { text-align: left; font-weight: 600; font-size: 1.0625rem; line-height: 1.47; color: var(--admin-text); overflow-wrap: anywhere; }
 .document-title span { display: block; color: var(--admin-secondary); font-size: .75rem; font-weight: 400; margin-top: .25rem; }
 .document-meta { color: var(--admin-secondary); font-size: .8125rem; overflow-wrap: anywhere; }
 .document-access { font-size: .75rem; background: var(--admin-raised); border: 1px solid var(--admin-border); padding: .2rem .5rem; border-radius: .375rem; justify-self: start; overflow-wrap: anywhere; }

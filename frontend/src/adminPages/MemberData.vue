@@ -994,12 +994,12 @@ onBeforeUnmount(() => {
 
 /* iOS Button Styles */
 .ios-btn-primary {
-  background-color: #007AFF;
+  background-color: var(--admin-primary-fill);
   color: white;
-  font-weight: 500;
+  font-weight: 600;
   border-radius: 9999px;
   transition: all 200ms cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  box-shadow: none;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1020,7 +1020,7 @@ onBeforeUnmount(() => {
 .ios-btn-secondary {
   background-color: white;
   color: #1d1d1f;
-  font-weight: 500;
+  font-weight: 600;
   border-radius: 9999px;
   border: 1px solid #e5e7eb;
   transition: all 200ms cubic-bezier(0.4, 0, 0.2, 1);
@@ -1124,7 +1124,7 @@ onBeforeUnmount(() => {
 
 .member-filters { background: var(--admin-surface); border: 1px solid var(--admin-border); border-radius: 1rem; }
 .ios-btn-primary, .ios-btn-secondary { border-radius: .625rem; }
-.ios-btn-primary { background: #0066cc; }
-:deep(.ios-table .n-data-table-th) { font-size: .75rem; font-weight: 500; }
+.ios-btn-primary { background: var(--admin-primary-fill); }
+:deep(.ios-table .n-data-table-th) { font-size: .75rem; font-weight: 600; }
 :deep(.ios-table .n-data-table-td) { padding-top: 1rem; padding-bottom: 1rem; }
 </style>

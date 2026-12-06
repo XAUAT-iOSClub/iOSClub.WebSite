@@ -18,8 +18,8 @@
               </span>
             </div>
             <div
-                class="w-10 h-10 rounded-xl bg-red-100 dark:bg-red-900/40 flex items-center justify-center shadow-sm transition-transform group-hover:scale-110">
-              <Icon icon="network" class="w-6 h-6 text-red-600 dark:text-red-400"/>
+                class="blacklist-icon w-10 h-10 rounded-xl flex items-center justify-center">
+              <Icon icon="network" class="w-6 h-6"/>
             </div>
           </div>
         </AdminSurface>
@@ -36,8 +36,8 @@
               </span>
             </div>
             <div
-                class="w-10 h-10 rounded-xl bg-orange-100 dark:bg-orange-900/40 flex items-center justify-center shadow-sm transition-transform group-hover:scale-110">
-              <Icon icon="network" class="w-6 h-6 text-orange-600 dark:text-orange-400"/>
+                class="blacklist-icon w-10 h-10 rounded-xl flex items-center justify-center">
+              <Icon icon="network" class="w-6 h-6"/>
             </div>
           </div>
         </AdminSurface>
@@ -54,8 +54,8 @@
               </span>
             </div>
             <div
-                class="w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center shadow-sm transition-transform group-hover:scale-110">
-              <Icon icon="shield-check" class="w-6 h-6 text-blue-600 dark:text-blue-400"/>
+                class="blacklist-icon w-10 h-10 rounded-xl flex items-center justify-center">
+              <Icon icon="shield-check" class="w-6 h-6"/>
             </div>
           </div>
         </AdminSurface>
@@ -66,8 +66,8 @@
         <!-- 添加IP -->
         <AdminModal v-model:show="showAdd" title="添加黑名单">
           <div class="flex items-center gap-3 mb-4">
-            <div class="w-8 h-8 rounded-xl bg-green-100 dark:bg-green-900/40 flex items-center justify-center">
-              <Icon icon="circle-plus" class="w-5 h-5 text-green-600 dark:text-green-400"/>
+            <div class="blacklist-icon w-8 h-8 rounded-xl flex items-center justify-center">
+              <Icon icon="circle-plus" class="w-5 h-5"/>
             </div>
             <h3 class="text-lg font-semibold text-gray-900 dark:text-white">添加黑名单</h3>
           </div>
@@ -105,8 +105,8 @@
         <!-- 移除IP -->
         <AdminModal v-model:show="showRemove" title="移除黑名单">
           <div class="flex items-center gap-3 mb-4">
-            <div class="w-8 h-8 rounded-xl bg-red-100 dark:bg-red-900/40 flex items-center justify-center">
-              <Icon icon="circle-minus" class="w-5 h-5 text-red-600 dark:text-red-400"/>
+            <div class="blacklist-icon w-8 h-8 rounded-xl flex items-center justify-center">
+              <Icon icon="circle-minus" class="w-5 h-5"/>
             </div>
             <h3 class="text-lg font-semibold text-gray-900 dark:text-white">移除黑名单</h3>
           </div>
@@ -144,8 +144,8 @@
       <!-- IP检查 -->
       <AdminSurface class="apple-card p-6 mb-8">
         <div class="flex items-center gap-3 mb-4">
-          <div class="w-8 h-8 rounded-xl bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center">
-            <Icon icon="search" class="w-5 h-5 text-blue-600 dark:text-blue-400"/>
+          <div class="blacklist-icon w-8 h-8 rounded-xl flex items-center justify-center">
+            <Icon icon="search" class="w-5 h-5"/>
           </div>
           <h3 class="text-lg font-semibold text-gray-900 dark:text-white">检查 IP</h3>
         </div>
@@ -158,7 +158,7 @@
               @keydown.enter="handleCheck"
           />
           <n-button
-              type="info"
+              type="primary"
               :loading="checkLoading"
               @click="handleCheck"
               class="apple-button"
@@ -200,8 +200,8 @@
       <AdminSurface class="apple-card p-6 mb-8">
         <div v-if="!statsLoading && stats" class="flex items-center justify-between mb-6">
           <div class="flex items-center gap-3">
-            <div class="w-8 h-8 rounded-xl bg-purple-100 dark:bg-purple-900/40 flex items-center justify-center">
-              <Icon icon="chart-line" class="w-5 h-5 text-purple-600 dark:text-purple-400"/>
+            <div class="blacklist-icon w-8 h-8 rounded-xl flex items-center justify-center">
+              <Icon icon="chart-line" class="w-5 h-5"/>
             </div>
             <h3 class="text-lg font-semibold text-gray-900 dark:text-white">缓存性能</h3>
           </div>
@@ -227,7 +227,7 @@
         </n-button>
 
         <n-button
-            type="info"
+            type="primary"
             @click="loadStats"
             class="apple-button"
         >
@@ -508,24 +508,11 @@ onMounted(() => {
 <style scoped>
 @reference 'tailwindcss';
 
-/* 苹果风格卡片 */
-.apple-card {
-  @apply bg-white rounded-2xl shadow-sm hover:shadow-md
-  transition-all duration-300 border border-gray-100 ;
-}
-
-.dark .apple-card {
-  @apply bg-gray-800 border-gray-700 ;
-}
-
-/* 苹果风格按钮 */
-:deep(.apple-button) {
-  @apply rounded-xl font-medium transition-all duration-200 shadow-sm;
-}
-
-:deep(.apple-button:hover) {
-  @apply shadow-md;
-}
+/* Surface and control colors follow the shared admin theme. */
+.apple-card { box-shadow: none; }
+.blacklist-icon { background: var(--admin-raised); color: var(--admin-accent); }
+:deep(.apple-button) { border-radius: var(--admin-radius-utility); font-weight: 600; }
+:deep(.n-input) { --n-color: var(--admin-raised) !important; --n-color-focus: var(--admin-surface) !important; }
 
 /* 文字效果 */
 .text-effect {
@@ -560,7 +547,7 @@ onMounted(() => {
 
 
 .blacklist-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-bottom: 1.5rem; }
-.blacklist-primary { background: #0066cc; color: white; padding: .625rem 1rem; border-radius: .625rem; font-weight: 500; }
+.blacklist-primary { background: var(--admin-primary-fill); color: white; padding: .625rem 1rem; border-radius: .625rem; font-weight: 600; }
 .blacklist-cache { margin-top: 1.5rem; }
 .blacklist-cache summary { cursor: pointer; color: var(--admin-secondary); font-size: .875rem; padding: .75rem .25rem; }
 </style>

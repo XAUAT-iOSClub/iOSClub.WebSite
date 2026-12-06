@@ -223,7 +223,7 @@ onMounted(async () => {
 .centre-entry:hover { background: var(--admin-raised); }
 .centre-entry > span:nth-child(2) { flex: 1; min-width: 0; }
 .centre-entry strong, .centre-entry small { display: block; }
-.centre-entry strong { font-size: .9375rem; font-weight: 500; }
+.centre-entry strong { font-size: .9375rem; font-weight: 600; }
 .centre-entry small { margin-top: .25rem; font-size: .75rem; color: var(--admin-secondary); }
 .entry-icon { width: 2.5rem; height: 2.5rem; display: grid; place-items: center; background: var(--admin-selection); color: var(--admin-accent); border-radius: .625rem; }
 .centre-entry > svg { color: var(--admin-secondary); }
