@@ -22,8 +22,10 @@ export class OAuthService {
      * Redis 故障时后端返回 HTTP 500 或 `{success:false}`。两者都必须按失败处理：
      * 旧实现只看 `response.ok`，HTTP 200 + success:false 会被误判为成功，
      * 页面随即跳转 SSO/callback，把一次失败伪装成完成。
+     *
+     * @returns 一次性票据，用于跳转 SSO/callback；失败时返回 null
      */
-    static async storeSession(state: string, clientId: string, authorization: string): Promise<boolean> {
+    static async storeSession(state: string, clientId: string, authorization: string): Promise<string | null> {
         try {
             const sessionResponse = await fetch(`${url}/SSO/store-session`, {
                 method: 'POST',
@@ -37,7 +39,7 @@ export class OAuthService {
                 })
             });
 
-            let payload: {success?: boolean; message?: string} | null = null;
+            let payload: {success?: boolean; message?: string; ticket?: string} | null = null;
             try {
                 payload = await sessionResponse.json();
             } catch {
@@ -46,12 +48,12 @@ export class OAuthService {
             }
 
             if (!sessionResponse.ok) {
-                return false;
+                return null;
             }
-            return payload?.success !== false;
+            return payload?.success ? payload.ticket || null : null;
         } catch (error) {
             console.error('会话存储失败:', error);
-            return false;
+            return null;
         }
     }
 }

@@ -248,15 +248,15 @@ const performRegularLogin = async (params: any) => {
         }
 
         // 登录成功，先调用API将用户信息存储到服务器会话中
-        const sessionStored = await OAuthService.storeSession(
+        const ticket = await OAuthService.storeSession(
             params.state,
             params.client_id,
             res
         );
 
-        if (sessionStored) {
-          // 会话存储成功，重定向到SSO/callback端点
-          window.location.href = `${url}/SSO/callback?state=${encodeURIComponent(params.state)}`
+        if (ticket) {
+          // 会话存储成功，凭一次性票据跳转到SSO/callback端点
+          window.location.href = `${url}/SSO/callback?ticket=${encodeURIComponent(ticket)}`
         } else {
           errorMsg.value = '会话创建失败，请稍后重试'
         }
@@ -304,15 +304,15 @@ const handleMainJwtLogin = async () => {
       return
     }
 
-    const sessionStored = await OAuthService.storeSession(
+    const ticket = await OAuthService.storeSession(
         paramsData.state,
         paramsData.client_id,
         res
     );
 
-    if (sessionStored) {
-      // 会话存储成功，重定向到SSO/callback端点
-      window.location.href = `${url}/SSO/callback?state=${encodeURIComponent(paramsData.state)}`
+    if (ticket) {
+      // 会话存储成功，凭一次性票据跳转到SSO/callback端点
+      window.location.href = `${url}/SSO/callback?ticket=${encodeURIComponent(ticket)}`
     } else {
       errorMsg.value = '会话创建失败，请稍后重试'
     }

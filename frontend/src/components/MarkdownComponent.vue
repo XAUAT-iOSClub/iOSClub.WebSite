@@ -15,7 +15,7 @@ import mdMark from 'markdown-it-mark'
 import markdownItAnchor from 'markdown-it-anchor'
 import markdownItContainer from 'markdown-it-container'
 import markdownItMermaid from '@jsonlee_12138/markdown-it-mermaid';
-import markdownItKatex from 'markdown-it-katex';
+import markdownItKatex from '@vscode/markdown-it-katex';
 import DOMPurify from 'dompurify';
 
 // KaTeX CSS

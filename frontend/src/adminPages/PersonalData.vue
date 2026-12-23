@@ -302,7 +302,7 @@
 
 <script setup lang="ts">
 import AdminState from '@/components/admin/AdminState.vue'
-import { onBeforeRouteLeave } from 'vue-router'
+import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import AdminSurface from '@/components/admin/AdminSurface.vue'
 import AdminModal from '@/components/admin/AdminModal.vue'
 import {ref, reactive, computed, onMounted, onBeforeUnmount} from 'vue';
@@ -316,6 +316,7 @@ import type {MemberVO, StudentUpdateDTO} from '../models';
 import {useLayoutStore} from '../stores/LayoutStore';
 
 const message = useMessage();
+const router = useRouter();
 const authorizationStore = useAuthorizationStore();
 const layoutStore = useLayoutStore();
 
@@ -474,11 +475,15 @@ const confirmPasswordChange = async () => {
       try {
         passwordLoading.value = true;
         await AuthService.changePassword(userInfo.userId, passwordForm.oldPassword, passwordForm.newPassword);
-        message.success('密码已修改');
+        message.success('密码已修改，请重新登录');
         showPasswordModal.value = false;
         passwordForm.oldPassword = '';
         passwordForm.newPassword = '';
         passwordForm.confirmPassword = '';
+        // 后端改密后会撤销该账号的全部会话，本机令牌也已失效。
+        AuthService.clearTokens();
+        authorizationStore.syncFromStorage();
+        await router.push('/login');
       } catch (e: any) {
         message.error(e.message || '修改失败');
       } finally {

@@ -170,10 +170,10 @@ public class ClientApplicationRepositoryTests
     }
 
     [Fact]
-    public async Task ValidateCredentialsAsync_TemporaryH1Rollback_AcceptsStoredHashAsSecret()
+    public async Task ValidateCredentialsAsync_StoredHashIsNotUsableAsSecret()
     {
-        // 【临时回退 H1】恢复明文相等分支后，库内哈希本身又能当 client_secret 使用。
-        // 这条测试刻意记录当前的回退行为；恢复 BCrypt-only 校验时改回 Assert.Null。
+        // 回归：库里存的 BCrypt 哈希本身绝不能当作可用的 client_secret。
+        // （H1 明文回退分支已删除，恢复为 BCrypt-only 校验。）
         await using var context = new ClubContext(_options);
         await context.Database.EnsureDeletedAsync();
         await context.Database.EnsureCreatedAsync();
@@ -186,7 +186,7 @@ public class ClientApplicationRepositoryTests
 
         var result = await _clientAppRepository.ValidateCredentialsAsync(clientApp.ClientId, clientApp.ClientSecret);
 
-        Assert.NotNull(result);
+        Assert.Null(result);
     }
 
     [Fact]
@@ -233,9 +233,10 @@ public class ClientApplicationRepositoryTests
     }
 
     [Fact]
-    public async Task ValidateCredentialsAsync_LegacyPlaintextSecret_Works()
+    public async Task ValidateCredentialsAsync_LegacyPlaintextSecret_IsRejected()
     {
-        // 临时回退 H1：历史明文存储的客户端恢复可用；不再自动升级为 BCrypt。
+        // 回归：历史上以明文存储的密钥不再被接受（BCrypt-only 校验）。
+        // 这类客户端必须在管理页重置密钥后才能继续使用。
         await using var context = new ClubContext(_options);
         await context.Database.EnsureDeletedAsync();
         await context.Database.EnsureCreatedAsync();
@@ -248,10 +249,7 @@ public class ClientApplicationRepositoryTests
 
         var result = await _clientAppRepository.ValidateCredentialsAsync(clientApp.ClientId, "legacy-plain-secret");
 
-        Assert.NotNull(result);
-        await using var verify = new ClubContext(_options);
-        var saved = await verify.ClientApplications.SingleAsync(c => c.ClientId == clientApp.ClientId);
-        Assert.Equal("legacy-plain-secret", saved.ClientSecret); // 恢复 H1 后应改回断言已升级为 BCrypt
+        Assert.Null(result);
     }
 
     [Fact]

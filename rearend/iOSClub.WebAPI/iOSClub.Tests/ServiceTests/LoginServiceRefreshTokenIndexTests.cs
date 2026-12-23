@@ -1,4 +1,3 @@
-using System.Text.Json;
 using iOSClub.Data.DataObjects;
 using iOSClub.Data.DTOs;
 using iOSClub.Data.VOs;
@@ -21,7 +20,6 @@ public class LoginServiceRefreshTokenIndexTests
     private const string UserId = "2024000001";
     private const string RefreshOwnerPrefix = "refresh-owner:";
     private const string RefreshTokenPrefix = "refresh:";
-    private const string UserInfoPrefix = "user:";
 
     private readonly Dictionary<string, RedisValue> _cache = new();
     private readonly Mock<IStudentRepository> _studentRepository = new();
@@ -128,10 +126,8 @@ public class LoginServiceRefreshTokenIndexTests
     public async Task RefreshToken_Rotation_MovesReverseIndexToNewTokenAndRevokesOld()
     {
         _cache[$"{RefreshTokenPrefix}{UserId}"] = "old-refresh-token";
-        _cache[$"{UserInfoPrefix}{UserId}"] = JsonSerializer.Serialize(new MemberVO
-        {
-            UserId = UserId, UserName = "测试同学", Identity = "Member"
-        });
+        _studentRepository.Setup(r => r.GetByIdAsync(UserId))
+            .ReturnsAsync(new StudentDO { UserId = UserId, UserName = "测试同学" });
         _cache[$"{RefreshOwnerPrefix}old-refresh-token"] = UserId;
         _tokenGenerator.Setup(t => t.GetMemberToken(It.IsAny<MemberVO>(), It.IsAny<bool>(),
                 It.IsAny<string>(), It.IsAny<string>()))
@@ -146,6 +142,76 @@ public class LoginServiceRefreshTokenIndexTests
         // 旧令牌已被轮换，反向索引也必须失效，避免刷新端点再次定位到该账号。
         Assert.Equal("", await _loginService.GetUserIdByRefreshToken("old-refresh-token"));
         Assert.Equal(UserId, await _loginService.GetUserIdByRefreshToken("new-refresh-token"));
+    }
+
+    [Fact]
+    public async Task RefreshToken_UsesCurrentIdentityFromDatabase()
+    {
+        _cache[$"{RefreshTokenPrefix}{UserId}"] = "old-refresh-token";
+        // 旧版本登录时缓存的身份，降职后不能再被采用。
+        _cache[$"user:{UserId}"] = """{"UserId":"2024000001","UserName":"测试同学","Identity":"President"}""";
+        _studentRepository.Setup(r => r.GetByIdAsync(UserId))
+            .ReturnsAsync(new StudentDO { UserId = UserId, UserName = "测试同学" });
+        _staffRepository.Setup(r => r.GetStaffByIdWithoutOtherData(UserId))
+            .ReturnsAsync(new StaffDO { UserId = UserId, Identity = "Department" });
+        _tokenGenerator.Setup(t => t.GetMemberToken(It.Is<MemberVO>(m => m.Identity == "Department"),
+                It.IsAny<bool>(), It.IsAny<string>(), It.IsAny<string>()))
+            .Returns(("new-access-token", "new-refresh-token"));
+
+        Assert.Equal("new-access-token", await _loginService.RefreshToken(UserId, "old-refresh-token"));
+    }
+
+    [Fact]
+    public async Task RefreshToken_DeletedAccount_IsRejected()
+    {
+        _cache[$"{RefreshTokenPrefix}{UserId}"] = "old-refresh-token";
+        _studentRepository.Setup(r => r.GetByIdAsync(UserId)).ReturnsAsync((StudentDO?)null);
+
+        Assert.Equal("", await _loginService.RefreshToken(UserId, "old-refresh-token"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PasswordChange_RevokesMainAndThirdPartySessions(bool viaResetCode)
+    {
+        const string clientKey = "client_secret:hash";
+        _clientAppRepository.Setup(r => r.GetAllAsync())
+            .ReturnsAsync([new ClientApplicationDO { ClientId = "demo", ClientSecret = "hash" }]);
+        foreach (var suffix in new[] { "", clientKey })
+        {
+            _cache[$"token:{UserId}{suffix}"] = "access" + suffix;
+            _cache[$"{RefreshTokenPrefix}{UserId}{suffix}"] = "refresh" + suffix;
+            _cache[$"{RefreshOwnerPrefix}refresh{suffix}"] = UserId;
+        }
+        _cache["token:2024000002"] = "someone-else";
+        _studentRepository.Setup(r => r.Login(UserId, "old")).ReturnsAsync(true);
+        _studentRepository.Setup(r => r.GetByIdAsync(UserId))
+            .ReturnsAsync(new StudentDO { UserId = UserId, PasswordHash = "legacy" });
+        _studentRepository.Setup(r => r.SetPasswordAsync(UserId, "new")).ReturnsAsync(true);
+
+        if (viaResetCode)
+        {
+            _cache[$"password_reset_code:{UserId}"] = Convert.ToHexString(
+                System.Security.Cryptography.SHA256.HashData("123456"u8.ToArray()));
+            Assert.True(await _loginService.ResetPasswordWithCode(UserId, "123456", "new"));
+        }
+        else
+        {
+            Assert.True(await _loginService.ChangePassword(UserId, "old", "new"));
+        }
+
+        Assert.Equal(["token:2024000002"], _cache.Keys);
+    }
+
+    [Fact]
+    public async Task ChangePassword_WrongOldPassword_KeepsSessions()
+    {
+        _cache[$"token:{UserId}"] = "access";
+        _studentRepository.Setup(r => r.Login(UserId, "wrong")).ReturnsAsync(false);
+
+        Assert.False(await _loginService.ChangePassword(UserId, "wrong", "new"));
+        Assert.True(_cache.ContainsKey($"token:{UserId}"));
     }
 
     [Fact]

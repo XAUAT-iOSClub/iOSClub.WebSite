@@ -30,6 +30,7 @@ public class SSOController(
 {
     private readonly IDatabase _redisDb = redis.GetDatabase();
     private const string DefaultScore = "profile openid role";
+    private const string TicketPrefix = "oauth:ticket:";
 
     private const string KeyFilePath = "rsa-key.xml";
     private static RsaSecurityKey? _rsaKey;
@@ -80,7 +81,7 @@ public class SSOController(
             token_endpoint = $"{issuer}/SSO/token",
             userinfo_endpoint = $"{issuer}/SSO/userinfo",
             jwks_uri = $"{issuer}/SSO/jwks",
-            response_types_supported = new[] { "code", "token", "id_token", "id_token token" },
+            response_types_supported = new[] { "code" }, // 仅授权码流程；隐式流已停用
             subject_types_supported = new[] { "public" },
             id_token_signing_alg_values_supported = new[] { "RS256" }, // Changed from HS256 to RS256
             scopes_supported = new[] { "openid", "profile", "email", "read", "phone", "full", "role" },
@@ -204,6 +205,19 @@ public class SSOController(
             return BadRequest("无效的回调地址");
         }
 
+        // 只支持授权码流程：隐式流（response_type=token / id_token）会把令牌直接放进
+        // URL 片段，已整体停用。仅允许 code（配合 PKCE）。
+        if (responseType != "code")
+        {
+            if (logger.IsEnabled(LogLevel.Warning))
+            {
+                logger.LogWarning("Authorization failed: unsupported response type {ResponseType} for client {ClientId}",
+                    responseType, clientId);
+            }
+
+            return BadRequest("仅支持授权码流程（response_type=code）");
+        }
+
         // 如果客户端支持PKCE，则要求提供code_challenge参数
         if (clientApp.SupportsPkce && string.IsNullOrEmpty(codeChallenge))
         {
@@ -256,12 +270,6 @@ public class SSOController(
         var requestedScopes = (scope ?? DefaultScore).Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var validRequestedScopes = requestedScopes.Where(s => validScopes.Contains(s)).ToList();
 
-        // 确保始终包含openid scope
-        if (!validRequestedScopes.Contains("openid") && (responseType.Contains("id_token") || responseType == "token"))
-        {
-            validRequestedScopes.Add("openid");
-        }
-
         var finalScope = string.Join(" ", validRequestedScopes);
 
         // 将第三方应用的信息存储在state中，以便在回调时使用
@@ -277,7 +285,7 @@ public class SSOController(
             Nonce = nonce ?? ""
         };
 
-        // 将authState序列化并加密，然后作为state参数传递
+        // 仅做 Base64 编码（不是加密）：前端原样带回，服务端只取其中的 State 用来查找已存参数
         var encryptedState = Convert.ToBase64String(Encoding.UTF8.GetBytes(
             System.Text.Json.JsonSerializer.Serialize(authState)));
 
@@ -301,206 +309,106 @@ public class SSOController(
     }
 
     /// <summary>
-    /// OAuth提供商回调处理
+    /// 凭一次性票据完成授权，签发授权码并跳回第三方应用
     /// </summary>
-    /// <param name="state">加密的状态信息</param>
+    /// <param name="ticket">store-session 返回给当前浏览器的一次性票据</param>
     /// <returns>重定向到第三方应用</returns>
     [HttpGet("callback")]
-    public async Task<IActionResult> Callback([FromQuery] string state)
+    public async Task<IActionResult> Callback([FromQuery] string? ticket)
     {
-        // logger.LogInformation("OAuth callback received with state parameter");
-
-        // 从Redis中获取用户信息（这应该在OAuthLogin页面成功登录后设置）
-        var userId = "";
-        var token = "";
-
-        // 解密state参数以获取原始state值作为Redis键
-        try
-        {
-            var decryptedState = Encoding.UTF8.GetString(Convert.FromBase64String(state));
-            var stateInfo = System.Text.Json.JsonSerializer.Deserialize<AuthState>(decryptedState) ??
-                            throw new InvalidOperationException();
-
-            // 使用state作为key从Redis中获取用户信息
-            var redisKey = $"oauth:auth:{stateInfo.State}";
-            var userInfoJson = await _redisDb.StringGetAsync(redisKey);
-
-            if (!userInfoJson.IsNullOrEmpty)
-            {
-                var userInfo = System.Text.Json.JsonSerializer.Deserialize<OAuthUserInfo>(userInfoJson.ToString());
-                if (userInfo != null)
-                {
-                    userId = userInfo.UserId;
-                    token = userInfo.Token;
-
-                    // 删除Redis中的临时数据
-                    await _redisDb.KeyDeleteAsync(redisKey);
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            if (logger.IsEnabled(LogLevel.Error))
-            {
-                logger.LogInformation(ex, "Failed to decrypt or deserialize state parameter");
-            }
-            // 解密或反序列化失败，保持userId和token为null或empty
-        }
-
-        // 检查是否成功获取到用户信息
-        if (string.IsNullOrEmpty(userId) || string.IsNullOrEmpty(token))
+        // 只认票据，不认 state：state 由发起授权的一方提供，不能证明请求来自刚完成登录的浏览器。
+        var session = await ConsumeTicketAsync(ticket);
+        if (session == null)
         {
             if (logger.IsEnabled(LogLevel.Warning))
             {
-                logger.LogWarning("Callback failed: user authentication failed or session expired");
+                logger.LogWarning("Callback failed: missing, expired or already used ticket");
             }
 
             return BadRequest("用户认证失败或会话已过期");
         }
 
-        // 从state参数中解析所有信息
+        var userId = session.UserId;
+
+        // 回调地址等参数只取 authorize 时服务端存下的内容，缺失时直接拒绝。
+        var oauthParamsKey = $"oauth:params:{session.State}";
+        var oauthParamsJson = await _redisDb.StringGetAsync(oauthParamsKey);
+        if (oauthParamsJson.IsNullOrEmpty)
+        {
+            if (logger.IsEnabled(LogLevel.Warning))
+            {
+                logger.LogWarning("Callback failed: missing or expired authorization parameters");
+            }
+
+            return BadRequest("授权会话无效或已过期");
+        }
+
         AuthState authState;
         try
         {
-            var decryptedState = Encoding.UTF8.GetString(Convert.FromBase64String(state));
-            authState = System.Text.Json.JsonSerializer.Deserialize<AuthState>(decryptedState) ??
+            authState = System.Text.Json.JsonSerializer.Deserialize<AuthState>(oauthParamsJson.ToString()) ??
                         throw new InvalidOperationException();
         }
         catch (Exception ex)
         {
-            if (logger.IsEnabled(LogLevel.Information))
-            {
-                logger.LogInformation(ex, "Failed to decrypt or deserialize state parameter");
-            }
-
-            return BadRequest("无效的状态参数");
+            logger.LogError(ex, "Failed to deserialize OAuth parameters from Redis");
+            return BadRequest("授权会话无效");
         }
 
-        // 从Redis中获取OAuth参数
-        var oauthParamsKey = $"oauth:params:{authState.State}";
-        var oauthParamsJson = await _redisDb.StringGetAsync(oauthParamsKey);
-        if (!oauthParamsJson.IsNullOrEmpty)
+        // 授权参数一次性使用：无论后续成败都先删除，避免重放。
+        await _redisDb.KeyDeleteAsync(oauthParamsKey);
+
+        // 纵深防御：回调地址必须仍在该客户端的白名单内，才允许向其重定向。
+        var callbackClient = await clientAppRepository.GetByClientIdAsync(authState.ClientId);
+        if (callbackClient is not { IsActive: true } ||
+            !callbackClient.IsRedirectUriValid(authState.RedirectUri))
         {
-            try
+            if (logger.IsEnabled(LogLevel.Warning))
             {
-                var storedAuthState =
-                    System.Text.Json.JsonSerializer.Deserialize<AuthState>(oauthParamsJson.ToString());
-                if (storedAuthState != null)
-                {
-                    authState = storedAuthState;
-                }
+                logger.LogWarning("Callback failed: redirect URI {RedirectUri} not allowed for client {ClientId}",
+                    authState.RedirectUri, authState.ClientId);
+            }
 
-                // 删除已使用的参数
-                await _redisDb.KeyDeleteAsync(oauthParamsKey);
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "Failed to deserialize OAuth parameters from Redis");
-            }
+            return BadRequest("无效的回调地址");
         }
 
-        // 跳过token有效性验证，直接使用获取到的用户信息
-        // 因为token已经在StoreSession时被验证过，且我们从Redis中获取了用户信息
-
-        // 根据responseType决定返回方式
-        if (authState.ResponseType == "code")
+        // 只支持授权码流程（code + PKCE）。隐式流已在 authorize 与此处同时停用。
+        if (authState.ResponseType != "code")
         {
-            // 生成安全的授权码并存储在Redis中
-            var authCode = GenerateSecureAuthCode();
-            var codeKey = $"oauth:code:{authCode}";
-
-            // 创建授权码信息对象（不包含实际的访问令牌）
-            var authCodeInfo = new AuthCodeInfo
+            if (logger.IsEnabled(LogLevel.Warning))
             {
-                ClientId = authState.ClientId,
-                RedirectUri = authState.RedirectUri,
-                UserId = userId,
-                CreatedAt = DateTime.UtcNow,
-                CodeChallenge = authState.CodeChallenge,
-                CodeChallengeMethod = authState.CodeChallengeMethod,
-                Scope = authState.Scope, // 添加scope信息
-                Nonce = authState.Nonce // 添加nonce信息
-            };
+                logger.LogWarning("Callback failed: unsupported response type {ResponseType}", authState.ResponseType);
+            }
 
-            // 存储到Redis，设置5分钟过期时间
-            await _redisDb.StringSetAsync(
-                codeKey,
-                System.Text.Json.JsonSerializer.Serialize(authCodeInfo),
-                TimeSpan.FromMinutes(5));
-
-            // logger.LogInformation("Authorization code {AuthCode} generated for user {UserId} and client {ClientId}",
-            //     authCode, userId, authState.ClientId);
-
-            // 重定向到第三方应用的回调地址
-            var redirectUrl =
-                $"{authState.RedirectUri}?code={Uri.EscapeDataString(authCode)}&state={Uri.EscapeDataString(authState.State)}";
-            return Redirect(redirectUrl);
+            return BadRequest("仅支持授权码流程（response_type=code）");
         }
 
-        if (authState.ResponseType == "token")
+        // 生成安全的授权码并存储在Redis中（不包含实际的访问令牌）
+        var authCode = GenerateSecureAuthCode();
+        var codeKey = $"oauth:code:{authCode}";
+
+        var authCodeInfo = new AuthCodeInfo
         {
-            // logger.LogInformation("Direct token response for user {UserId} and client {ClientId}", userId,
-            //     authState.ClientId);
+            ClientId = authState.ClientId,
+            RedirectUri = authState.RedirectUri,
+            UserId = userId,
+            CreatedAt = DateTime.UtcNow,
+            CodeChallenge = authState.CodeChallenge,
+            CodeChallengeMethod = authState.CodeChallengeMethod,
+            Scope = authState.Scope,
+            Nonce = authState.Nonce
+        };
 
-            // 直接返回访问令牌
-            var redirectUrl =
-                $"{authState.RedirectUri}#access_token={Uri.EscapeDataString(token)}&state={Uri.EscapeDataString(authState.State)}&scope={Uri.EscapeDataString(authState.Scope)}";
-            return Redirect(redirectUrl);
-        }
+        // 存储到Redis，设置5分钟过期时间
+        await _redisDb.StringSetAsync(
+            codeKey,
+            System.Text.Json.JsonSerializer.Serialize(authCodeInfo),
+            TimeSpan.FromMinutes(5));
 
-        // 处理id_token响应类型 (Implicit Flow)
-        if (authState.ResponseType is "id_token" or "id_token token")
-        {
-            // 检查scope是否包含openid
-            if (!authState.Scope.Contains("openid"))
-            {
-                if (logger.IsEnabled(LogLevel.Warning))
-                {
-                    logger.LogWarning("Callback failed: openid scope is required for id_token response type");
-                }
-
-                return BadRequest("需要openid scope才能返回id_token");
-            }
-
-            // 生成ID token
-            var idToken = await GenerateIdToken(userId, authState.ClientId, authState.Nonce, token);
-
-            if (string.IsNullOrEmpty(idToken))
-            {
-                if (logger.IsEnabled(LogLevel.Information))
-                {
-                    logger.LogInformation("Failed to generate ID token for user {UserId} and client {ClientId}", userId,
-                        authState.ClientId);
-                }
-
-                return BadRequest("ID token生成失败");
-            }
-
-            // logger.LogInformation("ID token generated for user {UserId} and client {ClientId}", userId,
-            //     authState.ClientId);
-
-            // 根据responseType决定返回方式
-            if (authState.ResponseType == "id_token")
-            {
-                // 只返回ID token
-                var redirectUrl =
-                    $"{authState.RedirectUri}#id_token={Uri.EscapeDataString(idToken)}&state={Uri.EscapeDataString(authState.State)}";
-                return Redirect(redirectUrl);
-            }
-            else // id_token token
-            {
-                // 返回访问令牌和ID token
-                var redirectUrl =
-                    $"{authState.RedirectUri}#access_token={Uri.EscapeDataString(token)}&id_token={Uri.EscapeDataString(idToken)}&state={Uri.EscapeDataString(authState.State)}&token_type=Bearer&expires_in=7200";
-                return Redirect(redirectUrl);
-            }
-        }
-
-        if (logger.IsEnabled(LogLevel.Warning))
-        {
-            logger.LogWarning("Callback failed: unsupported response type {ResponseType}", authState.ResponseType);
-        }
-        return BadRequest("不支持的响应类型");
+        // 重定向到第三方应用的回调地址（只带授权码，不带任何令牌）
+        var redirectUrl =
+            $"{authState.RedirectUri}?code={Uri.EscapeDataString(authCode)}&state={Uri.EscapeDataString(authState.State)}";
+        return Redirect(redirectUrl);
     }
 
     /// <summary>
@@ -1353,6 +1261,7 @@ public class SSOController(
     /// <returns>操作结果</returns>
     [HttpPost("store-session")]
     [Authorize]
+    [AllowThirdPartyToken] // 登录页在这里提交的就是刚签发给该应用的令牌
     public async Task<IActionResult> StoreSession([FromBody] StoreSessionRequest request)
     {
         // logger.LogInformation("Store session request received");
@@ -1371,10 +1280,6 @@ public class SSOController(
                 return Unauthorized("用户未认证");
             }
 
-            // 从请求头获取token
-            var authHeader = HttpContext.Request.Headers.Authorization.ToString();
-            var token = authHeader.StartsWith("Bearer ") ? authHeader["Bearer ".Length..].Trim() : authHeader;
-
             if (string.IsNullOrEmpty(request.State))
             {
                 // logger.LogInformation("Session stored successfully for user {UserId} without Redis storage",
@@ -1382,29 +1287,36 @@ public class SSOController(
                 return Ok(new { success = true, message = "会话存储成功" });
             }
 
+            string state;
             try
             {
-                // 解密state参数以获取原始state值作为Redis键
-                var decryptedState = Encoding.UTF8.GetString(Convert.FromBase64String(request.State));
-                var authState = System.Text.Json.JsonSerializer.Deserialize<AuthState>(decryptedState) ??
-                                throw new InvalidOperationException();
+                state = System.Text.Json.JsonSerializer.Deserialize<AuthState>(
+                    Encoding.UTF8.GetString(Convert.FromBase64String(request.State)))?.State ?? "";
+            }
+            catch (Exception ex) when (ex is FormatException or System.Text.Json.JsonException)
+            {
+                return BadRequest(new { success = false, message = "无效的状态参数" });
+            }
 
-                var redisKey = $"oauth:auth:{authState.State}";
-                var userInfo = new OAuthUserInfo
+            try
+            {
+                // 必须对应一次真实的 authorize 请求，且与登录页上展示给用户的客户端一致。
+                var storedJson = await _redisDb.StringGetAsync($"oauth:params:{state}");
+                var stored = storedJson.IsNullOrEmpty
+                    ? null
+                    : System.Text.Json.JsonSerializer.Deserialize<AuthState>(storedJson.ToString());
+                if (stored == null || !string.Equals(stored.ClientId, request.ClientId, StringComparison.Ordinal))
                 {
-                    UserId = user.UserId,
-                    UserName = user.UserName,
-                    Token = token
-                };
+                    return BadRequest(new { success = false, message = "授权会话无效或已过期" });
+                }
 
-                // 存储到Redis，设置5分钟过期时间
+                var ticket = GenerateSecureAuthCode();
                 await _redisDb.StringSetAsync(
-                    redisKey,
-                    System.Text.Json.JsonSerializer.Serialize(userInfo),
-                    TimeSpan.FromMinutes(5));
+                    $"{TicketPrefix}{ticket}",
+                    System.Text.Json.JsonSerializer.Serialize(new SsoTicket { UserId = user.UserId, State = state }),
+                    TimeSpan.FromMinutes(2));
 
-                // logger.LogInformation("Session stored successfully for user {UserId} with Redis key {RedisKey}",
-                //     user.UserId, redisKey);
+                return Ok(new { success = true, message = "会话存储成功", ticket });
             }
             catch (Exception ex)
             {
@@ -1413,12 +1325,9 @@ public class SSOController(
                     logger.LogError(ex, "Failed to store session in Redis for user {UserId}", user.UserId);
                 }
 
-                // 会话没有真正写入 Redis 时不能返回成功，否则前端会继续成功回调，
-                // 而后端拿不到用户信息。这里向上层暴露存储失败，交由前端提示重试。
+                // 会话没有真正写入 Redis 时不能返回成功，交由前端提示重试。
                 return StatusCode(500, new { success = false, message = "会话存储失败" });
             }
-
-            return Ok(new { success = true, message = "会话存储成功" });
         }
         catch (Exception ex)
         {
@@ -1511,7 +1420,10 @@ public class SSOController(
         // logger.LogInformation("From main JWT request received for user {UserId} and client {ClientId}", user.UserId,
         //     clientId);
 
-        var token = await loginService.LoginThirdPartyFromMainJwt(user.UserId, request.ClientId, jwt, request.Scope);
+        // 与 /SSO/authorize 一致，只剔除未知 scope；客户端目前没有各自的 scope 配置，
+        // 所以 full/phone 等已知范围仍可申请。
+        var token = await loginService.LoginThirdPartyFromMainJwt(user.UserId, request.ClientId, jwt,
+            SanitizeScope(request.Scope));
 
         if (!string.IsNullOrEmpty(token))
         {
@@ -1543,6 +1455,33 @@ public class SSOController(
     }
 
     /// <summary>
+    /// 读取并作废票据。并发请求中只有真正删除键的那一个有效。
+    /// </summary>
+    private async Task<SsoTicket?> ConsumeTicketAsync(string? ticket)
+    {
+        if (string.IsNullOrEmpty(ticket)) return null;
+
+        var key = $"{TicketPrefix}{ticket}";
+        var json = await _redisDb.StringGetAsync(key);
+        if (json.IsNullOrEmpty || !await _redisDb.KeyDeleteAsync(key)) return null;
+
+        return System.Text.Json.JsonSerializer.Deserialize<SsoTicket>(json.ToString());
+    }
+
+    /// <summary>
+    /// 按白名单过滤 scope，剔除未知取值；全部无效时回退默认 scope。
+    /// </summary>
+    private static string SanitizeScope(string? scope)
+    {
+        var validScopes = new[] { "openid", "profile", "email", "read", "phone", "full", "role" };
+        var requested = (scope ?? DefaultScore)
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Where(s => validScopes.Contains(s))
+            .ToList();
+        return requested.Count == 0 ? DefaultScore : string.Join(" ", requested);
+    }
+
+    /// <summary>
     /// 授权状态信息
     /// </summary>
     [Serializable]
@@ -1559,14 +1498,12 @@ public class SSOController(
     }
 
     /// <summary>
-    /// OAuth用户信息
+    /// 一次性登录票据：绑定已登录用户与对应的授权请求
     /// </summary>
-    [Serializable]
-    public class OAuthUserInfo
+    public class SsoTicket
     {
         public string UserId { get; set; } = "";
-        public string UserName { get; set; } = "";
-        public string Token { get; set; } = "";
+        public string State { get; set; } = "";
     }
 
     /// <summary>

@@ -1,2 +1,4 @@
+minimumReleaseAgeExclude:
+  - markdown-it@14.4.0
 onlyBuiltDependencies:
   - esbuild

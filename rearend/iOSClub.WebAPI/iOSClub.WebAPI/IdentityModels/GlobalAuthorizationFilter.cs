@@ -10,6 +10,13 @@ using Microsoft.AspNetCore.Mvc.Filters;
 
 namespace iOSClub.WebAPI.IdentityModels;
 
+/// <summary>
+/// 允许第三方应用的令牌（带 client_id）访问该接口。
+/// 未标记的接口只接受主站令牌，否则用户登录任一接入应用就等于交出全部官网权限。
+/// </summary>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class AllowThirdPartyTokenAttribute : Attribute;
+
 public class GlobalAuthorizationFilter(
     ILoginService loginService,
     JwtService jwtService,
@@ -24,15 +31,17 @@ public class GlobalAuthorizationFilter(
         var hasAllowAnonymous =
             endpointMetadata?.Any(m => m is Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute) == true;
 
-        var bearer = context.HttpContext.Request.Headers.Authorization.FirstOrDefault();
+        // 必须与 JwtBearer 读取同一个合并值：只看第一个头时，前面加一个空头就能跳过下面的全部检查。
+        var bearer = context.HttpContext.Request.Headers.Authorization.ToString();
         if (!AuthenticationHeaderValue.TryParse(bearer, out var authorization) ||
             !string.Equals(authorization.Scheme, "Bearer", StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
 
+        var requiresUser = hasAuthorize && !hasAllowAnonymous;
         context.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity());
-        if (hasAuthorize && !hasAllowAnonymous)
+        if (requiresUser)
         {
             context.Result = new UnauthorizedObjectResult(ApiResponse.Fail(ErrorCode.InvalidToken, "登录会话已失效，请重新登录"));
         }
@@ -58,6 +67,24 @@ public class GlobalAuthorizationFilter(
             var clientId = enumerable.FirstOrDefault(c => c.Type == "client_id")?.Value ?? "";
 
             if (string.IsNullOrEmpty(userId) || !await loginService.ValidateToken(userId, token, clientId))
+            {
+                return;
+            }
+
+            if (clientId.Length > 0 && endpointMetadata?.Any(m => m is AllowThirdPartyTokenAttribute) != true)
+            {
+                if (requiresUser)
+                {
+                    var body = ApiResponse.Fail(ErrorCode.InsufficientPermission, "第三方应用令牌不能访问该接口");
+                    context.Result = new ObjectResult(body) { StatusCode = body.Code };
+                }
+
+                return;
+            }
+
+            // 令牌里的身份已过时（降职、升职、账号被删）时按失效处理，客户端刷新后会拿到当前身份。
+            var role = enumerable.FirstOrDefault(c => c.Type == ClaimTypes.Role)?.Value;
+            if (role == null || role != await loginService.GetIdentityAsync(userId))
             {
                 return;
             }

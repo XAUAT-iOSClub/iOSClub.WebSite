@@ -47,6 +47,7 @@ public class HttpRequestContractTests : IClassFixture<WebApplicationFactory<Prog
         _token = _factory.Services.GetRequiredService<JwtService>().GenerateTokens(
             new MemberVO { UserId = UserId, Identity = "Founder" }).AccessToken;
         _login.Setup(s => s.ValidateToken(UserId, _token, "")).ReturnsAsync(true);
+        _login.Setup(s => s.GetIdentityAsync(UserId)).ReturnsAsync("Founder");
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _token);
         _client.DefaultRequestHeaders.Add("X-Test-UserId", UserId);
     }
@@ -118,7 +119,8 @@ public class HttpRequestContractTests : IClassFixture<WebApplicationFactory<Prog
             Content = new StringContent("", System.Text.Encoding.UTF8, "application/json")
         });
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.All(_login.Invocations, call => Assert.Equal(nameof(ILoginService.ValidateToken), call.Method.Name));
+        Assert.All(_login.Invocations, call => Assert.Contains(call.Method.Name,
+            new[] { nameof(ILoginService.ValidateToken), nameof(ILoginService.GetIdentityAsync) }));
     }
 
     public void Dispose()

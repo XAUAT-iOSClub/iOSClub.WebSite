@@ -136,15 +136,8 @@ public class ClientApplicationRepository(IDbContextFactory<ClubContext> contextF
         if (string.IsNullOrEmpty(storedSecret))
             return null;
 
-        // 【临时回退 H1】恢复历史上的明文相等分支，兼容把库里存的值直接当
-        // client_secret 使用的旧客户端（包括历史上存明文、以及把 BCrypt 哈希
-        // 当密钥使用的客户端）。
-        // 安全影响：这会让"库内哈希本身"重新变成可用口令。目前 ClientAppVO
-        // 仍不回显密钥，暴露面比 H1 之前小；但这是一次有意的安全回退，
-        // 待所有客户端迁移到真实密钥后应删除此分支并恢复 BCrypt-only 校验。
-        if (storedSecret == clientSecret)
-            return clientApplication;
-
+        // 只接受 BCrypt 校验：库里存的是哈希，绝不能让"哈希本身"当成可用口令。
+        // （历史上的明文相等回退分支已移除；仍用旧值当密钥的客户端需在管理页重置密钥。）
         try
         {
             return BCrypt.Net.BCrypt.Verify(clientSecret, storedSecret)

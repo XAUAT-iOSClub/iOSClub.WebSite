@@ -4,6 +4,7 @@ using iOSClub.Data.DataObjects;
 using iOSClub.Data.DTOs;
 using iOSClub.Data.VOs;
 using iOSClub.DataApi.Repositories;
+using iOSClub.DataApi.Services;
 using iOSClub.WebAPI.Common;
 using iOSClub.WebAPI.Common.Security;
 using iOSClub.WebAPI.IdentityModels;
@@ -21,6 +22,7 @@ namespace iOSClub.WebAPI.Controllers;
 public class MemberManagementController(
     IStudentRepository studentRepository,
     IStaffRepository staffRepository,
+    ILoginService loginService,
     ILogger<MemberManagementController> logger) : ControllerBase
 {
     /// <summary>
@@ -75,6 +77,8 @@ public class MemberManagementController(
 
             return Ok(ApiResponse<object>.Fail(ErrorCode.UserNotFound, "学生不存在"));
         }
+
+        await loginService.RevokeAllSessionsAsync(id);
 
         if (logger.IsEnabled(LogLevel.Information))
         {
@@ -255,6 +259,8 @@ public class MemberManagementController(
 
             return Ok(ApiResponse<object>.Fail(ErrorCode.OperationFailed, "重置密码失败"));
         }
+
+        await loginService.RevokeAllSessionsAsync(data.UserId);
 
         if (logger.IsEnabled(LogLevel.Information))
         {

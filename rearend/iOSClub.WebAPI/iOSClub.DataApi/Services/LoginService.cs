@@ -4,8 +4,8 @@ using iOSClub.DataApi.Repositories;
 using StackExchange.Redis;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using iOSClub.Data;
+using iOSClub.Data.DataObjects;
 using Microsoft.Extensions.Logging;
 
 namespace iOSClub.DataApi.Services;
@@ -127,6 +127,19 @@ public interface ILoginService
     /// <param name="refreshToken">刷新令牌</param>
     /// <returns>用户ID，令牌未知或已失效时返回空字符串</returns>
     public Task<string> GetUserIdByRefreshToken(string refreshToken);
+
+    /// <summary>
+    /// 从数据库读取账号的当前身份，用来发现令牌里的身份是否已过时
+    /// </summary>
+    /// <param name="userId">学号</param>
+    /// <returns>当前身份；账号已删除时返回 null</returns>
+    public Task<string?> GetIdentityAsync(string userId);
+
+    /// <summary>
+    /// 撤销该账号的全部会话，包括主站和所有第三方应用
+    /// </summary>
+    /// <param name="userId">学号</param>
+    public Task RevokeAllSessionsAsync(string userId);
 }
 
 public class LoginService(
@@ -181,17 +194,14 @@ public class LoginService(
         // 生成访问令牌和刷新令牌
         var (accessToken, refreshToken) = tokenGenerator.GetMemberToken(memberModel, model.RememberMe, scope, clientId);
 
-        // 使用 Redis Batch 合并 3 次 SET 为一次网络往返
+        // 使用 Redis Batch 合并多次 SET 为一次网络往返
         var refreshTokenKey = $"{RefreshTokenPrefix}{model.UserId}{s}";
-        var userInfoKey = $"user:{model.UserId}{s}";
         var batch = _db.CreateBatch();
         _ = batch.StringSetAsync(redisKey, accessToken, TimeSpan.FromMinutes(20 * (model.RememberMe ? 24 : 1)));
         _ = batch.StringSetAsync(refreshTokenKey, refreshToken, TimeSpan.FromHours(RefreshTokenExpiryHours));
         // 反向索引与刷新令牌同生命周期，供 refresh_token 授权反查用户
         _ = batch.StringSetAsync(GetRefreshOwnerKey(refreshToken), model.UserId,
             TimeSpan.FromHours(RefreshTokenExpiryHours));
-        _ = batch.StringSetAsync(userInfoKey, JsonSerializer.Serialize(memberModel),
-            TimeSpan.FromHours(RefreshTokenExpiryHours * (model.RememberMe ? 24 : 2)));
         batch.Execute();
 
         return accessToken;
@@ -249,11 +259,6 @@ public class LoginService(
         await _db.StringSetAsync(GetRefreshOwnerKey(refreshToken), userId,
             TimeSpan.FromHours(RefreshTokenExpiryHours));
 
-        // 存储用户信息，便于后续验证
-        var userInfoKey = $"user:{userId}{s}";
-        await _db.StringSetAsync(userInfoKey, JsonSerializer.Serialize(memberModel),
-            TimeSpan.FromHours(RefreshTokenExpiryHours));
-
         return accessToken;
     }
 
@@ -266,23 +271,7 @@ public class LoginService(
                 logger.LogInformation("用户登出，开始清理令牌，用户ID：{UserId}", userId);
             }
 
-            var s = await GetClientKey(clientId);
-
-            // 同时删除用户信息、访问令牌和刷新令牌
-            // 登出前先取出当前刷新令牌，以便连同其反向索引一起清理
-            var storedRefreshToken = await _db.StringGetAsync($"{RefreshTokenPrefix}{userId}{s}");
-            var keysToDelete = new List<RedisKey>
-            {
-                $"user:{userId}{s}",
-                $"{TokenPrefix}{userId}{s}",
-                $"{RefreshTokenPrefix}{userId}{s}"
-            };
-            if (storedRefreshToken.HasValue && !string.IsNullOrEmpty(storedRefreshToken))
-            {
-                keysToDelete.Add(GetRefreshOwnerKey(storedRefreshToken.ToString()));
-            }
-
-            await _db.KeyDeleteAsync(keysToDelete.ToArray());
+            await DeleteSessionAsync(userId, await GetClientKey(clientId));
 
             if (logger.IsEnabled(LogLevel.Information))
             {
@@ -302,6 +291,51 @@ public class LoginService(
         }
     }
 
+    public async Task RevokeAllSessionsAsync(string userId)
+    {
+        await DeleteSessionAsync(userId, "");
+        foreach (var app in await clientApplicationRepository.GetAllAsync())
+        {
+            await DeleteSessionAsync(userId, ClientKeyOf(app));
+        }
+    }
+
+    /// <summary>
+    /// 删除一个客户端分区下的访问令牌、刷新令牌及其反向索引
+    /// </summary>
+    private async Task DeleteSessionAsync(string userId, string clientKey)
+    {
+        var refreshTokenKey = $"{RefreshTokenPrefix}{userId}{clientKey}";
+        // 先取出当前刷新令牌，以便连同其反向索引一起清理
+        var storedRefreshToken = await _db.StringGetAsync(refreshTokenKey);
+        var keysToDelete = new List<RedisKey> { $"{TokenPrefix}{userId}{clientKey}", refreshTokenKey };
+        if (!storedRefreshToken.IsNullOrEmpty)
+        {
+            keysToDelete.Add(GetRefreshOwnerKey(storedRefreshToken.ToString()));
+        }
+
+        await _db.KeyDeleteAsync(keysToDelete.ToArray());
+    }
+
+    public async Task<string?> GetIdentityAsync(string userId) => (await GetCurrentMemberAsync(userId))?.Identity;
+
+    /// <summary>
+    /// 从数据库读取签发令牌所需的账号信息。每个可用账号都必须有 Student 档案。
+    /// </summary>
+    private async Task<MemberVO?> GetCurrentMemberAsync(string userId)
+    {
+        var student = await studentRepository.GetByIdAsync(userId);
+        if (student == null) return null;
+
+        var staff = await staffRepository.GetStaffByIdWithoutOtherData(userId);
+        return new MemberVO
+        {
+            UserId = userId,
+            UserName = student.UserName,
+            Identity = staff?.Identity ?? "Member"
+        };
+    }
+
     public async Task<string> GetToken(string userId, string clientId = "")
     {
         if (string.IsNullOrEmpty(userId)) return "";
@@ -319,18 +353,6 @@ public class LoginService(
         var s = await GetClientKey(clientId);
         var accessTokenKey = $"{TokenPrefix}{userId}{s}";
         var refreshTokenKey = $"{RefreshTokenPrefix}{userId}{s}";
-        var userInfoKey = $"user:{userId}{s}";
-
-        // 刷新接口用 user:{id} 缓存重建新令牌。注册路径此前漏写这个键，
-        // 导致新注册用户不重新登录就无法完成第一次刷新。
-        var student = await studentRepository.GetByIdAsync(userId);
-        var staff = await staffRepository.GetStaffByIdWithoutOtherData(userId);
-        var memberInfo = new MemberVO
-        {
-            UserId = userId,
-            UserName = student?.UserName ?? staff?.Name ?? "",
-            Identity = staff?.Identity ?? "Member"
-        };
 
         var batch = _db.CreateBatch();
         _ = batch.StringSetAsync(accessTokenKey, accessToken, TimeSpan.FromMinutes(20 * 24));
@@ -341,9 +363,6 @@ public class LoginService(
             _ = batch.StringSetAsync(GetRefreshOwnerKey(refreshToken), userId,
                 TimeSpan.FromHours(RefreshTokenExpiryHours));
         }
-
-        _ = batch.StringSetAsync(userInfoKey, JsonSerializer.Serialize(memberInfo),
-            TimeSpan.FromHours(RefreshTokenExpiryHours * 2));
 
         batch.Execute();
     }
@@ -394,25 +413,13 @@ public class LoginService(
                 return "";
             }
 
-            // 获取用户信息
-            var userInfoKey = $"user:{userId}{s}";
-            var userInfoJson = await _db.StringGetAsync(userInfoKey);
-            if (!userInfoJson.HasValue || string.IsNullOrEmpty(userInfoJson))
-            {
-                if (logger.IsEnabled(LogLevel.Warning))
-                {
-                    logger.LogWarning("无法获取用户信息，用户ID：{UserId}", userId);
-                }
-
-                return "";
-            }
-
-            var memberModel = JsonSerializer.Deserialize<MemberVO>(userInfoJson.ToString());
+            // 身份必须取数据库当前值：沿用登录时的缓存会让被降职的人一直续期旧权限。
+            var memberModel = await GetCurrentMemberAsync(userId);
             if (memberModel == null)
             {
                 if (logger.IsEnabled(LogLevel.Warning))
                 {
-                    logger.LogWarning("无法解析用户信息，用户ID：{UserId}", userId);
+                    logger.LogWarning("账号不存在，拒绝刷新，用户ID：{UserId}", userId);
                 }
 
                 return "";
@@ -633,7 +640,11 @@ public class LoginService(
         if (DataTool.IsOk(newPassword, student.PasswordHash))
             return false;
 
-        return await studentRepository.SetPasswordAsync(userId, newPassword);
+        if (!await studentRepository.SetPasswordAsync(userId, newPassword))
+            return false;
+
+        await RevokeAllSessionsAsync(userId);
+        return true;
     }
 
     public async Task<bool> RequestPasswordResetCode(string userId)
@@ -710,6 +721,7 @@ public class LoginService(
         {
             await _db.KeyDeleteAsync(codeKey);
             await _db.KeyDeleteAsync(attemptsKey);
+            await RevokeAllSessionsAsync(userId);
         }
 
         return result;
@@ -826,15 +838,15 @@ public class LoginService(
 
     private async Task<string> GetClientKey(string clientId, bool isNotHasEMail = false)
     {
-        var s = "";
         var app = await clientApplicationRepository.GetByClientIdAsync(clientId);
-        if (app == null) return s;
+        if (app == null) return "";
         if (app.IsNeedEMail && isNotHasEMail)
         {
             return "";
         }
 
-        s = $"client_secret:{app.ClientSecret}";
-        return s;
+        return ClientKeyOf(app);
     }
+
+    private static string ClientKeyOf(ClientApplicationDO app) => $"client_secret:{app.ClientSecret}";
 }

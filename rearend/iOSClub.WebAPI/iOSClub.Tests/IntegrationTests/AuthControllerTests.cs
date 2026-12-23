@@ -441,10 +441,9 @@ public class AuthControllerTests : IClassFixture<WebApplicationFactory<Program>>
         var newAccessToken = "new-mock-jwt-token"; 
         
         _redisDbMock.Setup(r => r.StringGetAsync(It.Is<RedisKey>(k => k.ToString() == $"refresh:{userId}"), It.IsAny<CommandFlags>())).ReturnsAsync(refreshToken); 
-        // LoginService.RefreshToken 需要 user:{userId} 里的用户信息来重新签发令牌，
-        // 否则会判定"无法获取用户信息"直接返回空 token（HTTP 401）。旧测试漏了这一步。
-        _redisDbMock.Setup(r => r.StringGetAsync(It.Is<RedisKey>(k => k.ToString() == $"user:{userId}"), It.IsAny<CommandFlags>()))
-            .ReturnsAsync(JsonConvert.SerializeObject(new MemberVO { UserId = userId, UserName = "Test Student", Identity = "Member" }));
+        // 刷新时按数据库里的当前账号重新签发，账号必须存在。
+        context.Students.Add(new StudentDO { UserId = userId, UserName = "Test Student" });
+        await context.SaveChangesAsync();
         _redisDbMock.Setup(r => r.KeyExistsAsync(It.IsAny<RedisKey>(), It.IsAny<CommandFlags>())).ReturnsAsync(false);
         _redisDbMock.Setup(r => r.StringSetAsync(It.IsAny<RedisKey>(), It.IsAny<RedisValue>(), It.IsAny<TimeSpan?>(),
                 It.IsAny<When>(), It.IsAny<CommandFlags>()))

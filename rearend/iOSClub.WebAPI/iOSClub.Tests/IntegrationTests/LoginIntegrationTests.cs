@@ -191,11 +191,10 @@ public class LoginIntegrationTests
     }
 
     /// <summary>
-    /// 注册签发令牌时也必须写入 user:{id} 用户缓存。刷新接口从缓存重建令牌，
-    /// 缺少该键时注册后首次刷新会直接失败，用户必须重新登录。
+    /// 注册签发的刷新令牌必须能直接用于首次刷新，不要求用户重新登录。
     /// </summary>
     [Fact]
-    public async Task StoreMemberToken_AfterSignup_WritesUserCacheSoFirstRefreshSucceeds()
+    public async Task StoreMemberToken_AfterSignup_FirstRefreshSucceeds()
     {
         // Arrange
         await using var context = new ClubContext(_options);
@@ -220,10 +219,8 @@ public class LoginIntegrationTests
 
         // Assert
         Assert.Equal("new-access-token", refreshed);
-        Assert.True(_redisCache.ContainsKey($"user:{student.UserId}"));
-        var memberInfo = JsonSerializer.Deserialize<MemberVO>(_redisCache[$"user:{student.UserId}"].ToString());
-        Assert.NotNull(memberInfo);
-        Assert.Equal(student.UserName, memberInfo.UserName);
-        Assert.Equal("Member", memberInfo.Identity);
+        _tokenGeneratorMock.Verify(t => t.GetMemberToken(
+            It.Is<MemberVO>(m => m.UserName == student.UserName && m.Identity == "Member"),
+            It.IsAny<bool>(), It.IsAny<string>(), It.IsAny<string>()), Times.Once);
     }
 }

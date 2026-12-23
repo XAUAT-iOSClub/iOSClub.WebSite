@@ -31,6 +31,9 @@ public class SsoStoreSessionFailureTests
     {
         var redis = new Mock<IConnectionMultiplexer>();
         redis.Setup(r => r.GetDatabase(It.IsAny<int>(), It.IsAny<object>())).Returns(_database.Object);
+        _database.Setup(d => d.StringGetAsync("oauth:params:state-1", It.IsAny<CommandFlags>()))
+            .ReturnsAsync(JsonSerializer.Serialize(
+                new SSOController.AuthState { State = "state-1", ClientId = "demo" }));
 
         _controller = new SSOController(
             _loginService.Object,
@@ -114,9 +117,11 @@ public class SsoStoreSessionFailureTests
         using var document = JsonDocument.Parse(JsonSerializer.Serialize(ok.Value));
         Assert.True(document.RootElement.GetProperty("success").GetBoolean());
         Assert.Equal("会话存储成功", document.RootElement.GetProperty("message").GetString());
-        // 会话必须真正落到 oauth:auth:{state} 键，前端回调才能取到用户信息。
+        // 会话必须真正落到返回给前端的票据键上，回调才能取到用户信息。
+        var ticket = document.RootElement.GetProperty("ticket").GetString();
+        Assert.False(string.IsNullOrEmpty(ticket));
         _database.Verify(d => d.StringSetAsync(
-            It.Is<RedisKey>(key => key == "oauth:auth:state-1"),
+            It.Is<RedisKey>(key => key == $"oauth:ticket:{ticket}"),
             It.IsAny<RedisValue>(), It.IsAny<Expiration>(), It.IsAny<ValueCondition>(),
             It.IsAny<CommandFlags>()),
             Times.Once);

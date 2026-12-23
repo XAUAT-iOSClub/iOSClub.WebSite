@@ -399,12 +399,14 @@ builder.Services.AddMemoryCache();
 
 builder.Services.AddCors(options =>
 {
+    // 共享域名（如 *.zeabur.app）不能整体放行：任何人都能在其上部署站点并发起
+    // 带凭据的跨域请求。只放行自有生产子域名；localhost 仅在开发环境放行。
+    var isDevelopment = builder.Environment.IsDevelopment();
     options.AddDefaultPolicy(policy =>
     {
         policy.SetIsOriginAllowed(origin =>
-                origin.EndsWith(".zeabur.app") || // 支持所有 zeabur.app 子域名
                 origin.EndsWith(".xauat.site") || // 支持所有 xauat.site 子域名
-                origin.StartsWith("http://localhost")) // 支持本地开发环境
+                (isDevelopment && origin.StartsWith("http://localhost"))) // 仅开发环境放行本地
             .AllowAnyMethod()
             .AllowAnyHeader()
             .AllowCredentials() // 如果需要发送凭据（如cookies、认证头等）

@@ -29,7 +29,7 @@ public class CacheController(
                 "token:",
                 "refresh:",
                 "user:",
-                "oauth:auth:",
+                "oauth:ticket:",
                 "blacklist:refresh:"
             };
 

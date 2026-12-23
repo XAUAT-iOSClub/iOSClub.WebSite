@@ -29,3 +29,18 @@ test('SSO password login keeps the main site session and uses its own token for 
     }))
     expect(session).toEqual({accessToken: mainToken, refreshToken: 'main-refresh', userId: 'main-user'})
 })
+
+test('SSO login continues to the callback with the one-time ticket instead of the state', async ({page}) => {
+    await page.route('**/SSO/client-info?*', route => route.fulfill({json: {name: 'Demo'}}))
+    await page.route('**/Auth/login?*', route => route.fulfill({
+        json: {code: 200, errorCode: 0, message: 'ok', data: 'third-party-token'},
+    }))
+    await page.route('**/SSO/store-session', route => route.fulfill({json: {success: true, ticket: 'ticket-1'}}))
+    await page.route('**/SSO/callback?*', route => route.fulfill({contentType: 'text/html', body: 'callback'}))
+    await page.goto('/oauth-login?client_id=demo&state=test&scope=openid')
+    await page.getByPlaceholder('学号').fill('1234567890')
+    await page.getByPlaceholder('密码 (未设置时为手机号码)').fill('password123')
+    const callbackRequest = page.waitForRequest('**/SSO/callback?*')
+    await page.getByRole('button', {name: '授权登录'}).click()
+    expect(new URL((await callbackRequest).url()).search).toBe('?ticket=ticket-1')
+})

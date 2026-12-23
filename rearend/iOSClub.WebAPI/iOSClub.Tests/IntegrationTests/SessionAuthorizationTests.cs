@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -35,6 +36,7 @@ public sealed class SessionAuthorizationTests : IDisposable
     private readonly JwtService _jwt;
     private readonly TestServer _server;
     private readonly HttpClient _client;
+    private readonly TestDbContextFactory _factory;
 
     public SessionAuthorizationTests()
     {
@@ -69,11 +71,7 @@ public sealed class SessionAuthorizationTests : IDisposable
                 It.IsAny<long>(), It.IsAny<int>(), It.IsAny<CommandFlags>()))
             .Returns(() => _cache.Keys.Select(key => (RedisKey)key).ToArray());
 
-        _loginService = new LoginService(Mock.Of<IStudentRepository>(), Mock.Of<IStaffRepository>(),
-            Mock.Of<ITokenGenerator>(), redis.Object, Mock.Of<IEmailService>(),
-            Mock.Of<IClientApplicationRepository>(), NullLogger<LoginService>.Instance);
-
-        var factory = new TestDbContextFactory(new DbContextOptionsBuilder<ClubContext>()
+        var factory = _factory = new TestDbContextFactory(new DbContextOptionsBuilder<ClubContext>()
             .UseInMemoryDatabase($"SessionArticles-{Guid.NewGuid()}").Options);
         using (var context = factory.CreateDbContext())
         {
@@ -81,8 +79,16 @@ public sealed class SessionAuthorizationTests : IDisposable
             {
                 Path = "founder-only", Title = "创始人受限文章", Content = "受限正文", Identity = "Founder"
             });
+            context.Students.Add(new StudentDO { UserId = "2024000001", UserName = "测试成员" });
             context.SaveChanges();
         }
+
+        var clients = new Mock<IClientApplicationRepository>();
+        clients.Setup(c => c.GetByClientIdAsync("demo"))
+            .ReturnsAsync(new ClientApplicationDO { ClientId = "demo", ClientSecret = "hash" });
+        _loginService = new LoginService(new StudentRepository(factory), new StaffRepository(factory),
+            Mock.Of<ITokenGenerator>(), redis.Object, Mock.Of<IEmailService>(),
+            clients.Object, NullLogger<LoginService>.Instance);
 
         _server = new TestServer(new WebHostBuilder()
             .ConfigureServices(services =>
@@ -116,14 +122,26 @@ public sealed class SessionAuthorizationTests : IDisposable
         _client = _server.CreateClient();
     }
 
-    private async Task<string> SignInAsync(string identity = "Member")
+    private async Task SetIdentityAsync(string identity)
     {
+        await using var context = _factory.CreateDbContext();
+        var staff = await context.Staffs.FindAsync("2024000001");
+        if (staff == null)
+            context.Staffs.Add(new StaffDO { UserId = "2024000001", Name = "测试成员", Identity = identity });
+        else
+            staff.Identity = identity;
+        await context.SaveChangesAsync();
+    }
+
+    private async Task<string> SignInAsync(string identity = "Member", string clientId = "")
+    {
+        await SetIdentityAsync(identity);
         var (token, refresh) = _jwt.GenerateTokens(new MemberVO
         {
             UserId = "2024000001", UserName = "测试成员", Identity = identity
-        });
-        await _loginService.StoreMemberToken("2024000001", token, refresh);
-        Assert.True(await _loginService.ValidateToken("2024000001", token));
+        }, clientId.Length > 0 ? "profile" : "", clientId);
+        await _loginService.StoreMemberToken("2024000001", token, refresh, clientId);
+        Assert.True(await _loginService.ValidateToken("2024000001", token, clientId));
         Assert.True(_jwt.ValidateAccessToken(token).IsValid);
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return token;
@@ -153,6 +171,60 @@ public sealed class SessionAuthorizationTests : IDisposable
         Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/session-probe")).StatusCode);
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", replacement);
         Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/session-probe")).StatusCode);
+    }
+
+    [Fact]
+    public async Task ThirdPartyToken_OnlyReachesMarkedEndpoints()
+    {
+        await SignInAsync("Founder", "demo");
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync("/session-probe")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.PostAsync("/clean", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/session-probe/third-party")).StatusCode);
+        // 公开接口仍可访问，但不能借用户身份看到受限内容。
+        var payload = await _client.GetFromJsonAsync<JsonElement>("/session-probe/public");
+        Assert.False(payload.GetProperty("authenticated").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync("/Article/founder-only")).StatusCode);
+    }
+
+    [Fact]
+    public async Task LeadingEmptyAuthorizationHeader_DoesNotSkipSessionChecks()
+    {
+        var token = await SignInAsync();
+        Assert.True(await _loginService.Logout("2024000001"));
+
+        var context = await _server.SendAsync(c =>
+        {
+            c.Request.Path = "/session-probe";
+            c.Request.Headers.Authorization = new[] { "", $"Bearer {token}" };
+        });
+
+        Assert.Equal(StatusCodes.Status401Unauthorized, context.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ProtectedRequest_AfterRoleChange_RejectsStaleToken()
+    {
+        await SignInAsync("Founder");
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/session-probe")).StatusCode);
+
+        await SetIdentityAsync("Member");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/session-probe")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.PostAsync("/clean", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task ProtectedRequest_AfterAccountDeletion_RejectsToken()
+    {
+        await SignInAsync();
+        await using (var context = _factory.CreateDbContext())
+        {
+            context.Students.Remove(await context.Students.SingleAsync());
+            await context.SaveChangesAsync();
+        }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/session-probe")).StatusCode);
     }
 
     [Fact]
@@ -254,6 +326,10 @@ public sealed class SessionProbeController : ControllerBase
 {
     [HttpGet]
     public IActionResult Get() => Ok(new { userId = User.GetUser()?.UserId });
+
+    [AllowThirdPartyToken]
+    [HttpGet("third-party")]
+    public IActionResult ThirdParty() => Get();
 
     [AllowAnonymous]
     [HttpGet("public")]
