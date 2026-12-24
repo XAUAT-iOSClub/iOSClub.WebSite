@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "typecheck": "vue-tsc --noEmit",
+    "typecheck": "vue-tsc --noEmit --composite false --incremental false",
     "build": "pnpm run typecheck && vite build",
     "preview": "vite preview",
     "test:e2e": "playwright test"
