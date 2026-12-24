@@ -81,7 +81,6 @@
 </template>
 
 <script setup lang="ts">
-import AdminPageHeading from '@/components/admin/AdminPageHeading.vue'
 import AdminState from '@/components/admin/AdminState.vue'
 import AdminSurface from '@/components/admin/AdminSurface.vue'
 import {ref, computed, onMounted, onBeforeUnmount, defineComponent, h} from 'vue'
