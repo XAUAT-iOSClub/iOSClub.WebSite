@@ -142,7 +142,7 @@ OCR 镜像由 `Build Finance OCR (NativeAOT)` 工作流发布到 `ghcr.io/xauat-
   ghcr.io/xauat-iosclub/finance-ocr-aot:OCR_SHA
 ```
 
-`APP_PORT` 可覆盖宿主机端口，默认 8080。SQLite 数据库、日志数据库和 RSA 密钥分别保存在 Compose volumes 中；使用 PostgreSQL 时设置 `SQL`。反向代理场景请设置 `TRUSTED_PROXY_IPS`。监控服务仍由仓库根目录的 Compose 文件管理。
+`APP_PORT` 可覆盖宿主机端口，默认 8080。SQLite 数据库、财务文件和日志数据库保存在 Compose volumes 中；使用 PostgreSQL 时设置 `SQL`。Compose 中的 `iosclub-backup` 容器每天把数据库和财务文件备份到对象存储，配置与恢复步骤见 [数据备份与恢复说明](../../docs/database-backup-restore.txt)。反向代理场景请设置 `TRUSTED_PROXY_IPS`。监控服务仍由仓库根目录的 Compose 文件管理。
 
 部署后在财务页面分别上传图片发票和扫描 PDF，核对发票号码、金额和销售方。OCR 容器可通过 `docker compose -p iosclub-webapi -f docker-compose.production.yml logs finance-ocr` 查看日志，执行时需提供部署用的 `IMAGE` 环境变量。
 

@@ -1,164 +1,135 @@
-西建大 iOSClub.WebSite 数据库备份与恢复说明
+西建大 iOSClub.WebSite 数据备份与恢复说明
 ================================================
 
-适用范围
+工作方式
 --------
-本方案只备份 PostgreSQL 业务库，产物为 pg_dump custom 格式的 .dump 文件。
-当后端未配置 SQL 环境变量时会退化为本地 SQLite（Data.db），此时 pg_dump 不适用，
-需要改用 sqlite3 .backup 或直接复制 Data.db，脚本不在本方案覆盖范围内。
+生产 Compose 里有一个独立的容器 iosclub-backup，每天北京时间 03:30：
+  1. 把财务文件（发票原件、查验 PDF、生成的表单、上传的模板）增量上传到腾讯云 COS；
+  2. 导出整个数据库，校验后上传到 COS，并更新 latest.json。
+首次启动、或错过时间（关机、重新部署）时会立即补一次。
+失败会每隔 10 分钟重试，共 3 次；仍然失败就发邮件，并等到第二天再试。
 
-备份链路
---------
-systemd timer
-  -> deploy/backup/backup.sh
-  -> pg_dump -Fc
-  -> pg_restore --list 校验
-  -> 计算 SHA-256 / 大小
-  -> 上传 Cloudflare R2（私有 Bucket）
-  -> head-object 校验大小
-  -> 更新 metadata/latest.json
-  -> 保留近期本地副本，删除过期本地文件
+PostgreSQL 和 SQLite 都支持，由 .env 里的 SQL 是否为空自动决定。
+代码在 deploy/backup/，镜像由 GitHub Actions 发布到 ghcr.io/xauat-iosclub/iosclub-backup。
 
-备份频率
---------
-systemd timer 每天 UTC 03:30 触发一次检查，但 backup.sh 只有在距离上次成功备份
-超过 BACKUP_INTERVAL_DAYS（默认 30 天）时才真正执行 pg_dump，因此实际是
-30 天自动备份一次。成功后会写入 $BACKUP_DIR/.last-success 作为周期判断依据。
-需要立即手动备份时设置 BACKUP_FORCE=1 即可跳过周期判断。
+COS 中的内容：
+  backups/db/YYYY/MM/DD/iosclub_<UTC 时间>.dump   数据库（SQLite 时扩展名为 .db）
+  backups/finance/...                             财务文件，从不自动删除
+  backups/latest.json                             最近一次成功备份的信息
+服务器的 backup-data 卷里另外保留最近 3 份数据库备份。
 
-WebAPI 只做两件事：
-  1. GET /AdminBackups/status                       读取 latest.json 元数据
-  2. GET /AdminBackups/latest/download-url          生成单对象短时预签名下载链接
-WebAPI 不执行 pg_dump，不持有数据库备份账号，也不需要 R2 删除权限。
-
-权限
-----
-两个接口都要求 Founder / President / Minister（即“部长及其以上”）。
-前端按钮仅做展示控制，真正的安全边界在服务端 [Authorize]。
+网站“成员中心”页面：
+  - 部长及以上能看到上次备份时间；超过 36 小时没有新备份会显示红色提醒。
+  - 只有创始人和社长能下载，因为完整备份包含密码哈希和全部密钥。
 
 ================================================
-一、准备 R2
+一、准备腾讯云 COS（只做一次）
 ================================================
-1. 创建私有 Bucket，例如 iosclub-private-backups，不启用公开访问。
-2. 为备份执行器创建只能写该 Bucket 的 R2 凭据。
-3. 为 WebAPI 创建只读 R2 凭据（如果账户权限支持）。
-4. 记录：
-   - Endpoint：https://<ACCOUNT_ID>.r2.cloudflarestorage.com
-   - Bucket、Prefix、latest.json 的 Key
-5. 用无敏感信息的测试文件验证上传、下载、head-object 和预签名 URL。
-
-生命周期建议只作用于 backups/postgresql/ 前缀，不要匹配 metadata/latest.json。
-
-================================================
-二、配置备份执行器
-================================================
-1. 安装与远程 PostgreSQL 版本兼容的 pg_dump / pg_restore，以及 AWS CLI v2。
-2. 创建专用低权限系统账号：
-     useradd --system --no-create-home --shell /usr/sbin/nologin iosclub-backup
-3. 创建目录与配置：
-     install -d -o iosclub-backup -g iosclub-backup -m 750 /var/backups/iosclub
-     install -d -m 750 /etc/iosclub-backup
-     install -m 600 deploy/backup/backup.env.example /etc/iosclub-backup/backup.env
-     install -m 600 /dev/null /etc/iosclub-backup/pgpass
-4. 编辑 backup.env，填入真实配置。
-5. 写入 pgpass（格式 host:port:database:user:password），保持 600：
-     chown iosclub-backup:iosclub-backup /etc/iosclub-backup/pgpass
-6. 安装脚本与 systemd unit：
-     install -m 750 deploy/backup/backup.sh /usr/local/bin/iosclub-backup.sh
-     install -m 644 deploy/backup/iosclub-backup.service /etc/systemd/system/
-     install -m 644 deploy/backup/iosclub-backup.timer   /etc/systemd/system/
-7. 手动验证一次（会真正上传）：
-     sudo -u iosclub-backup BACKUP_ENV_FILE=/etc/iosclub-backup/backup.env \
-       /usr/local/bin/iosclub-backup.sh
-8. 启用定时器：
-     systemctl daemon-reload
-     systemctl enable --now iosclub-backup.timer
-     systemctl list-timers iosclub-backup.timer
-9. 查看日志：
-     journalctl -u iosclub-backup.service -n 100 --no-pager
-
-备份账号建议使用只读角色：
-     CREATE ROLE iosclub_backup LOGIN PASSWORD '...';
-     GRANT pg_read_all_data TO iosclub_backup;   -- PostgreSQL 14+
-或按 schema/table 授予 SELECT。
+1. 在对象存储控制台创建存储桶：
+     访问权限选“私有读写”，地域选离服务器近的，例如广州 ap-guangzhou。
+     记下完整桶名（带数字后缀，例如 iosclub-backup-1250000000）。
+2. 在存储桶的“生命周期”里添加规则：
+     只作用于前缀 backups/db/ ，90 天后删除。
+     不要作用于整个桶，否则发票原件也会被删除。
+3. 建议开启“版本控制”，防止误删或覆盖。开启后，请在上面的生命周期规则里
+   同时启用“管理历史版本文件”，7 天后删除，否则过期的数据库备份会一直保留。
+4. 在访问管理（CAM）创建两个只有“编程访问”的子用户，记下各自的密钥：
+     iosclub-backup-writer   给备份容器，对这个桶授予 数据读取 + 数据写入
+     iosclub-backup-reader   给网站，    对这个桶授予 数据读取
+   不要使用主账号密钥，也不要给其他桶的权限。
 
 ================================================
-三、配置 WebAPI（只读）
+二、在服务器上启用
 ================================================
-在 WebAPI 的部署环境（平台 Secret / 环境变量 / .env）中配置：
-  BACKUP_FEATURE_ENABLED=true
-  R2_ENDPOINT_URL=https://<ACCOUNT_ID>.r2.cloudflarestorage.com
-  R2_REGION=auto
-  R2_BUCKET=iosclub-private-backups
-  R2_PREFIX=backups/postgresql/
-  R2_LATEST_MANIFEST_KEY=metadata/latest.json
-  BACKUP_DOWNLOAD_URL_EXPIRY_MINUTES=5
-  AWS_ACCESS_KEY_ID=<只读凭据>
-  AWS_SECRET_ACCESS_KEY=<只读密钥>
-
-注意：
-- 不要把 backup.env 里的写凭据复用给 WebAPI。
-- 不要把任何凭据写进前端或 Git。
-- 日志只记录用户、文件名、大小、objectKey，不记录预签名 URL。
-
-================================================
-四、恢复流程
-================================================
-1. 从 R2 下载目标 .dump（管理页“数据库备份”按钮，或人工下载）。
-2. 核对 createdAt、sizeBytes、sha256：
-     sha256sum iosclub_YYYY-MM-DDTHHMMSSZ.dump
-3. 检查归档结构：
-     pg_restore --list iosclub_YYYY-MM-DDTHHMMSSZ.dump | head
-4. 先恢复到隔离的测试库，不要直接覆盖生产库：
-     createdb -h <host> -U <admin> iosclub_restore_test
-     pg_restore -h <host> -U <admin> -d iosclub_restore_test \
-       --no-owner --no-acl iosclub_YYYY-MM-DDTHHMMSSZ.dump
-5. 校验关键表与数据量（Students / Staffs / Articles / Departments 等）。
-6. 由负责人确认后，再制定生产恢复或切换步骤。
-
-注意：
-- pg_dump 只备份单个数据库，不包含 PostgreSQL 全局角色、表空间等集群级对象。
-- 恢复后如应用使用文件系统中的密钥，需要一并恢复（见下节）。
+1. 更新服务器上的仓库代码，进入 rearend/iOSClub.WebAPI/deploy。
+2. 编辑 .env，加入：
+     BACKUP_S3_ENDPOINT=https://cos.ap-guangzhou.myqcloud.com
+     BACKUP_S3_REGION=ap-guangzhou
+     BACKUP_S3_BUCKET=iosclub-backup-1250000000
+     BACKUP_S3_WRITE_ACCESS_KEY_ID=<writer 的 SecretId>
+     BACKUP_S3_WRITE_SECRET_ACCESS_KEY=<writer 的 SecretKey>
+     BACKUP_S3_ACCESS_KEY_ID=<reader 的 SecretId>
+     BACKUP_S3_SECRET_ACCESS_KEY=<reader 的 SecretKey>
+     BACKUP_ALERT_EMAIL=<接收失败通知的邮箱，多个用英文逗号分隔>
+   Endpoint 里不要写桶名。
+   发信邮箱沿用网站已有的 SMTP、EMAIL_POST、EMAIL_FROM、EMAIL_PASSWORD。
+3. 部署：
+     ./build_from_ghcr.sh
+   如果旧容器里有财务文件，脚本会先复制到 deploy/finance-rescue-<时间>，
+   再导入持久化目录，并把文件夹改名为 finance-rescue-<时间>-imported。
+   确认网站能打开旧发票后，再删除它。部署中断时重新运行脚本即可继续。
+4. 检查备份日志，最后一行应为“备份成功”：
+     docker logs iosclub-backup
+5. 检查通知邮件能否收到：
+     docker exec iosclub-backup iosclub-backup test-email
+6. 打开 COS 控制台，确认 backups/db/ 下有文件。
+7. 按第四节把这份备份恢复到测试库一次。没有恢复过的备份不能算可用。
 
 ================================================
-五、不在数据库备份内的文件（必须单独备份）
+三、日常操作
 ================================================
-以下文件不在 .dump 中，丢失会导致登录 / SSO 令牌失效：
-- JWT 签名密钥：./app/keys/rsa_private.pem、rsa_public.pem
-  （可用 JWT_RSA_PRIVATE_KEY_PATH / JWT_RSA_PUBLIC_KEY_PATH 覆盖）
-- OIDC/SSO 签名密钥：工作目录下 rsa-key.xml
-- SQLite 模式下的 DataProtection keys：./keys/
-建议将这些文件纳入独立的加密备份，并限制访问权限。
+立即备份：  docker exec iosclub-backup iosclub-backup run
+查看日志：  docker logs --tail 100 iosclub-backup
+改备份时间：在 .env 设置 BACKUP_TIME=04:00，再运行 ./build_from_ghcr.sh
 
-Redis 中的 SSO 会话与缓存属易失数据，不需要纳入数据库备份。
+邮件由备份容器发出，所以服务器关机或容器没有运行时不会有邮件，
+这种情况要靠网站上的红色提醒发现。
+
+================================================
+四、恢复
+================================================
+从网站或 COS 控制台下载备份到服务器，在备份文件所在的文件夹里执行下面的命令。
+只需要 Docker，所有工具都在备份镜像里。
+
+PostgreSQL：先恢复到测试库，不要直接覆盖生产库。
+目标服务器必须装有 pg_search 扩展（使用 ParadeDB 镜像即可）。
+<host>、<port>、<user> 用 .env 里 SQL 的值；不能写 localhost，它在容器里指容器自己。
+
+1. 核对文件（与 latest.json 里的 sha256 比较）：
+     sha256sum iosclub_XXXX.dump
+2. 新建空库（必须带 -T template0，否则恢复时会提示 schema 已存在）：
+     docker run --rm -it ghcr.io/xauat-iosclub/iosclub-backup \
+       createdb -h <host> -p <port> -U <user> -T template0 iosclub_restore_test
+3. 恢复：
+     docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD:/data:ro" \
+       ghcr.io/xauat-iosclub/iosclub-backup \
+       pg_restore -h <host> -p <port> -U <user> -d iosclub_restore_test \
+       --no-owner --no-acl --exit-on-error /data/iosclub_XXXX.dump
+4. 检查 Students、Staffs、Articles、finance_invoice 等表的数据量。
+5. 由负责人确认后，把 .env 的 SQL 指向恢复好的库并重新部署。
+
+SQLite（会覆盖当前数据库，请先运行一次立即备份）：
+     docker stop iosclub-webapi
+     docker run --rm -u 0 -v iosclub-webapi_app-data:/d -v "$PWD:/s:ro" \
+       ghcr.io/xauat-iosclub/iosclub-backup sh -c \
+       'test -s /s/iosclub_XXXX.db && rm -f /d/Data.db-wal /d/Data.db-shm &&
+        cp /s/iosclub_XXXX.db /d/Data.db && chown 1654:1654 /d/Data.db'
+     docker start iosclub-webapi
+
+财务文件：从 COS 下载 backups/finance/ 到本地 finance 文件夹，然后：
+     docker cp finance/. iosclub-webapi:/app/data/finance
+     docker exec -u 0 iosclub-webapi chown -R 1654:1654 /app/data/finance
+
+================================================
+五、不在备份内的内容
+================================================
+- deploy/.env：包含全部密钥，请单独保存在密码管理器里，没有它无法重建服务。
+- 启用了 S3_ENABLED 时，发票图片直接存在财务存储桶，不会再复制一份，
+  请为那个桶开启版本控制。PDF、表单和模板仍在本地，会被备份。
+- 登录和 SSO 的签名密钥：丢失后会自动重新生成，用户需要重新登录。
+- Redis（会话与缓存）和系统日志。
 
 ================================================
 六、故障处理
 ================================================
-- pg_dump 失败：不更新 latest.json，临时文件清理，退出码非 0，journalctl 可查。
-- 归档校验失败：同上，不会把不完整文件标记为成功。
-- R2 上传失败：已通过校验的 .dump 会保留在 $BACKUP_DIR/failed/ 便于诊断；
-  latest.json 不更新。
-- R2 对象大小不一致：视为失败，不更新 latest.json。
-- 磁盘空间不足：任务开始前退出，退出码 3。
-- 并发执行：flock 生效，第二个任务退出码 75。
-- WebAPI 返回“暂无可下载的数据库备份”：R2 中没有成功的 latest.json。
-- WebAPI 返回“数据库备份服务未配置”：检查 R2_* 与 AWS_* 环境变量。
-
-================================================
-七、验证清单（上线前）
-================================================
-[ ] pg_dump 退出码 0，pg_restore --list 可读。
-[ ] 记录并核对 sizeBytes 与 sha256。
-[ ] R2 对象存在，head-object 大小与本地一致。
-[ ] latest.json 只在成功后更新。
-[ ] 隔离库恢复成功，关键表数据正常。
-[ ] systemctl start iosclub-backup.service 成功。
-[ ] timer 时间、时区、Persistent 行为正确。
-[ ] 并发触发不会产生两个任务。
-[ ] Founder / President / Minister 可下载，更低角色 403。
-[ ] 未登录 401。
-[ ] 无备份时提示明确，不产生空文件。
-[ ] 修改对象路径无法下载其他对象。
-[ ] 点击“数据库备份”不会触发新的 pg_dump。
-[ ] 备份失败时网站其他功能正常。
+- “缺少配置：…”：在 .env 补上对应变量后重新部署。
+- PathStyleDomainForbidden：COS 新建的桶不支持 path-style，删除 BACKUP_S3_FORCE_PATH_STYLE。
+- AccessDenied：检查子用户是否有这个桶的权限，以及密钥有没有填反。
+- “server version mismatch”：数据库主版本比镜像里的 pg_dump 新，
+  把 deploy/backup/Dockerfile 里的 alpine 版本和 postgresql18-client 一起升级后重新发布。
+- “个文件没有备份”：按提示检查文件权限，所有者应为 1654:1654。
+- 拉取 iosclub-backup 镜像提示 denied：在 GitHub 把这个包设为公开，
+  或在服务器上先执行 docker login ghcr.io。
+- “unable to open database file”（SQLite）：网站容器没有运行，启动后重试。
+- 邮件没有收到：运行 test-email，按提示检查 SMTP 配置。
+- 网站显示“数据库备份服务未配置”：检查不带 WRITE 的那组 BACKUP_S3_* 变量。

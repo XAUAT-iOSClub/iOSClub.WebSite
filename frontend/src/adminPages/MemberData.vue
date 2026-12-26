@@ -16,7 +16,7 @@ import {InfoService} from '../services/InfoService'
 import {
   DataCentreService
 } from '../services/DataCentreService'
-import type {MemberVO, StudentCreateDTO, StudentUpdateDTO, PaginatedMemberResponse} from '../models'
+import type {BackupStatus, MemberVO, StudentCreateDTO, StudentUpdateDTO, PaginatedMemberResponse} from '../models'
 import type {
   AcademyCount,
   GenderCount,
@@ -37,11 +37,36 @@ const message = useMessage()
 const layoutStore = useLayoutStore()
 const authorizationStore = useAuthorizationStore()
 
-// 数据库备份按钮仅对“部长及其以上”显示（服务端仍会再次校验）
-const canDownloadBackup = computed(() =>
+// 部长及以上可以看到备份状态，只有创始人和社长可以下载（服务端仍会再次校验）
+const canViewBackupStatus = computed(() =>
   ['Founder', 'President', 'Minister'].includes(authorizationStore.getRole || '')
 )
+const canDownloadBackup = computed(() =>
+  ['Founder', 'President'].includes(authorizationStore.getRole || '')
+)
 const backupDownloading = ref(false)
+const backupStatus = ref<BackupStatus | null>(null)
+const backupStatusError = ref('')
+const backupNotice = computed(() => {
+  if (backupStatusError.value) return {warning: true, text: backupStatusError.value}
+  const status = backupStatus.value
+  if (!status) return null
+  const time = status.createdAt
+    ? new Date(status.createdAt).toLocaleString('zh-CN', {dateStyle: 'medium', timeStyle: 'short'})
+    : '未知'
+  if (status.isStale) return {warning: true, text: `数据备份可能已中断，上次备份：${time}`}
+  if (!status.financeFilesOk) return {warning: true, text: `财务文件备份失败，数据库上次备份：${time}`}
+  return {warning: false, text: `上次备份：${time}`}
+})
+
+const loadBackupStatus = async () => {
+  if (!canViewBackupStatus.value) return
+  try {
+    backupStatus.value = await AdminBackupService.getStatus()
+  } catch (e: any) {
+    backupStatusError.value = e?.message || '读取备份状态失败'
+  }
+}
 
 // --- State ---
 const showModal = ref(false)
@@ -621,7 +646,7 @@ const downloadBlob = (blob: Blob, filename: string) => {
   URL.revokeObjectURL(url)
 }
 
-// 下载最近一次已成功上传到 R2 的数据库备份（不在网页触发新的 pg_dump）
+// 下载最近一次已成功上传的数据库备份（不在网页触发新的备份）
 const downloadLatestDatabaseBackup = async () => {
   if (backupDownloading.value) return
   backupDownloading.value = true
@@ -681,6 +706,7 @@ onMounted(() => {
   fetchMembers()
   fetchAcademyOptions()
   loadChartData()
+  loadBackupStatus()
   window.addEventListener('resize', handleResize)
 
   layoutStore.setPageHeader('成员中心', '管理社团成员信息与数据可视化')
@@ -780,6 +806,10 @@ onBeforeUnmount(() => {
     <input ref="fileInput" type="file" accept=".json" @change="updateMemberUseJson" class="hidden"/>
 
     <div class="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+      <p v-if="backupNotice" class="mb-3 text-[13px]"
+         :class="backupNotice.warning ? 'text-red-600 dark:text-red-400 font-medium' : 'text-gray-500 dark:text-gray-400'"
+         :role="backupNotice.warning ? 'alert' : undefined">{{ backupNotice.text }}</p>
 
       <!-- iOS Segmented Control (Tabs) -->
       <div class="flex justify-start mb-5">

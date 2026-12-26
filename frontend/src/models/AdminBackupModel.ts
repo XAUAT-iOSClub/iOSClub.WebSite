@@ -8,6 +8,10 @@ export interface BackupStatus {
     status: string;
     sha256?: string | null;
     format?: string | null;
+    /** 超过 36 小时没有新备份 */
+    isStale: boolean;
+    /** 同一次备份里财务文件是否也成功 */
+    financeFilesOk: boolean;
 }
 
 /**

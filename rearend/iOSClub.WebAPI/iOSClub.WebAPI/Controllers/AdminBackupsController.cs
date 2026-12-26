@@ -8,15 +8,18 @@ namespace iOSClub.WebAPI.Controllers;
 
 /// <summary>
 /// 数据库备份只读接口：查询最近一次成功备份、获取短时下载链接。
-/// 不执行 pg_dump，不接触数据库备份凭据。
+/// 备份由独立的 iosclub-backup 容器执行，这里不触发备份。
+/// 部长可以查看状态；完整备份含全部密钥和密码哈希，只允许创始人和社长下载。
 /// </summary>
 [ApiController]
 [Route("AdminBackups")]
 [Authorize(Roles = "Founder, President, Minister")]
 public class AdminBackupsController(
-    IR2BackupMetadataService backups,
+    IBackupMetadataService backups,
     ILogger<AdminBackupsController> logger) : ControllerBase
 {
+    private static readonly TimeSpan StaleAfter = TimeSpan.FromHours(36);
+
     /// <summary>
     /// 查询最近一次成功备份的非敏感元数据。
     /// </summary>
@@ -45,7 +48,9 @@ public class AdminBackupsController(
                 CreatedAt = manifest.CreatedAt,
                 Status = manifest.Status ?? "success",
                 Sha256 = manifest.Sha256,
-                Format = manifest.Format
+                Format = manifest.Format,
+                IsStale = manifest.CreatedAt is null || DateTimeOffset.UtcNow - manifest.CreatedAt > StaleAfter,
+                FinanceFilesOk = manifest.FinanceFilesOk
             }));
         }
         catch (InvalidOperationException ex)
@@ -66,6 +71,7 @@ public class AdminBackupsController(
     /// 为最近一次成功备份生成短时 GET 预签名下载链接。
     /// </summary>
     [HttpGet("latest/download-url")]
+    [Authorize(Roles = "Founder, President")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<ActionResult<ApiResponse<BackupDownloadVO>>> GetLatestDownloadUrl(
         CancellationToken cancellationToken)

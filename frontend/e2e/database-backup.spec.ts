@@ -8,7 +8,7 @@ const MEMBER = {userId: '9900000002', password: 'e2epass123', name: 'E2E备份�
 const BACKUP_FILE = 'iosclub_2026-10-26T033000Z.dump'
 const DOWNLOAD_BODY = 'e2e-backup-payload'
 
-// scripts/e2e-local.sh 会设置该变量：连接真实后端 + R2/S3 mock，不再拦截接口。
+// scripts/e2e-local.sh 会设置该变量：连接真实后端 + S3 mock，不再拦截接口。
 const REAL_BACKEND = process.env.E2E_REAL_BACKUP === '1'
 
 function seedDepartmentMember() {
@@ -40,10 +40,21 @@ test.describe('数据库备份按钮', () => {
         memberToken = await loginToken(request, MEMBER.userId, MEMBER.password)
     })
 
-    test('部长及以上可见，且点击后按最新备份文件名下载', async ({page}) => {
+    test('社长及以上可见，且点击后按最新备份文件名下载', async ({page}) => {
         await injectAuth(page, founderToken, FOUNDER.userId)
 
         if (!REAL_BACKEND) {
+            await page.route('**/AdminBackups/status', route => route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                    code: 200, errorCode: 0, message: 'Success',
+                    data: {
+                        fileName: BACKUP_FILE, sizeBytes: DOWNLOAD_BODY.length, status: 'success',
+                        createdAt: '2026-10-26T03:30:00Z', isStale: true, financeFilesOk: true
+                    }
+                })
+            }))
             await page.route('**/AdminBackups/latest/download-url', route => route.fulfill({
                 status: 200,
                 contentType: 'application/json',
@@ -80,6 +91,8 @@ test.describe('数据库备份按钮', () => {
         expect(backupBox!.x).toBeLessThan(exportBox!.x)
         expect(Math.abs(backupBox!.y - exportBox!.y)).toBeLessThan(4)
 
+        if (!REAL_BACKEND) await expect(page.getByText(/数据备份可能已中断/)).toBeVisible()
+
         const downloadPromise = page.waitForEvent('download')
         await backup.click()
         const download = await downloadPromise
@@ -90,11 +103,12 @@ test.describe('数据库备份按钮', () => {
         }
     })
 
-    test('副部长及以下看不到按钮', async ({page}) => {
+    test('普通部员看不到按钮和备份状态', async ({page}) => {
         await injectAuth(page, memberToken, MEMBER.userId)
         await page.goto('/Centre/MemberData')
 
         await expect(page.getByRole('button', {name: '导出'})).toBeVisible()
         await expect(page.getByRole('button', {name: '数据库备份'})).toHaveCount(0)
+        await expect(page.getByText(/上次备份/)).toHaveCount(0)
     })
 })

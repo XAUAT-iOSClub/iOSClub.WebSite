@@ -20,6 +20,11 @@ public sealed class BackupManifest
     public string? Sha256 { get; set; }
     public string? Format { get; set; }
     public string? FileName { get; set; }
+
+    /// <summary>
+    /// 同一次备份里财务文件是否也成功。
+    /// </summary>
+    public bool FinanceFilesOk { get; set; } = true;
 }
 
 /// <summary>
@@ -33,6 +38,13 @@ public sealed class BackupStatusVO
     public string Status { get; init; } = "";
     public string? Sha256 { get; init; }
     public string? Format { get; init; }
+
+    /// <summary>
+    /// 每天备份一次，超过 36 小时没有新备份即视为中断。
+    /// </summary>
+    public bool IsStale { get; init; }
+
+    public bool FinanceFilesOk { get; init; }
 }
 
 /// <summary>
@@ -46,12 +58,12 @@ public sealed class BackupDownloadVO
     public string DownloadUrl { get; init; } = "";
 }
 
-public interface IR2BackupMetadataService
+public interface IBackupMetadataService
 {
     bool IsConfigured { get; }
 
     /// <summary>
-    /// 读取 R2 中的 latest.json；不存在时返回 null。
+    /// 读取存储桶中的 latest.json；不存在时返回 null。
     /// </summary>
     Task<BackupManifest?> GetLatestManifestAsync(CancellationToken cancellationToken = default);
 
@@ -62,10 +74,10 @@ public interface IR2BackupMetadataService
 }
 
 /// <summary>
-/// 只读访问 Cloudflare R2 上的备份元数据，并生成单对象短时下载链接。
-/// 不执行 pg_dump、不持有数据库凭据、不需要删除权限。
+/// 只读访问对象存储中的备份元数据，并生成单对象短时下载链接。
+/// 备份由独立的 iosclub-backup 容器执行，这里不持有写入凭据。
 /// </summary>
-public sealed class R2BackupMetadataService : IR2BackupMetadataService
+public sealed class BackupMetadataService : IBackupMetadataService
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -73,10 +85,10 @@ public sealed class R2BackupMetadataService : IR2BackupMetadataService
     };
 
     private readonly BackupStorageOptions _options;
-    private readonly ILogger<R2BackupMetadataService> _logger;
+    private readonly ILogger<BackupMetadataService> _logger;
     private readonly Lazy<IAmazonS3> _client;
 
-    public R2BackupMetadataService(BackupStorageOptions options, ILogger<R2BackupMetadataService> logger)
+    public BackupMetadataService(BackupStorageOptions options, ILogger<BackupMetadataService> logger)
     {
         _options = options;
         _logger = logger;
@@ -178,11 +190,6 @@ public sealed class R2BackupMetadataService : IR2BackupMetadataService
 
     private void EnsureConfigured()
     {
-        if (!_options.Enabled)
-        {
-            throw new InvalidOperationException("数据库备份功能已关闭");
-        }
-
         if (!_options.IsConfigured)
         {
             throw new InvalidOperationException("数据库备份存储未配置");
@@ -194,14 +201,17 @@ public sealed class R2BackupMetadataService : IR2BackupMetadataService
         var config = new AmazonS3Config
         {
             ServiceURL = _options.Endpoint,
-            ForcePathStyle = true,
+            // COS 新建的存储桶不支持 path-style，默认使用 <桶名>.<Endpoint>。
+            ForcePathStyle = _options.ForcePathStyle,
             AuthenticationRegion = _options.Region,
+            RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
+            ResponseChecksumValidation = ResponseChecksumValidation.WHEN_REQUIRED,
             // ServiceURL 的 scheme 需要显式映射到 UseHttp，否则 http endpoint 会被签成 https。
             UseHttp = _options.Endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
         };
 
         _logger.LogInformation(
-            "初始化 R2 备份只读客户端，Bucket={Bucket}, Prefix={Prefix}",
+            "初始化备份只读客户端，Bucket={Bucket}, Prefix={Prefix}",
             _options.Bucket, _options.Prefix);
 
         return new AmazonS3Client(

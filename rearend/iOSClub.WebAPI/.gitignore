@@ -17,3 +17,6 @@ coverage-report/
 TestResults/
 
 .env
+
+# 部署脚本从旧容器救出的财务文件
+deploy/finance-rescue-*/

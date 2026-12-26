@@ -8,6 +8,11 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       SQLITE_DB_PATH: /app/data/Data.db
+      # 必须在已挂载的卷内，否则更新镜像时发票原件会随旧容器一起删除。
+      Finance__StorageRoot: ${Finance__StorageRoot:-/app/data/finance}
+      # 网站只持有只读密钥；env_file 会带入整个 .env，这里把写密钥清空。
+      BACKUP_S3_WRITE_ACCESS_KEY_ID: ""
+      BACKUP_S3_WRITE_SECRET_ACCESS_KEY: ""
       Finance__OcrEndpoint: ${Finance__OcrEndpoint-http://finance-ocr:5099/ocr}
       Finance__RecognitionTimeoutSeconds: ${Finance__RecognitionTimeoutSeconds:-60}
     ports:
@@ -21,7 +26,36 @@ services:
     image: ${OCR_IMAGE:-ghcr.io/xauat-iosclub/finance-ocr-aot:latest}
     restart: unless-stopped
 
+  # 每天备份数据库和财务文件，说明见 docs/database-backup-restore.txt
+  backup:
+    image: ${BACKUP_IMAGE:-ghcr.io/xauat-iosclub/iosclub-backup:latest}
+    container_name: iosclub-backup
+    restart: unless-stopped
+    init: true
+    environment:
+      TZ: Asia/Shanghai
+      BACKUP_TIME: ${BACKUP_TIME:-03:30}
+      SQL: ${SQL-}
+      SQLITE_DB_PATH: /app/data/Data.db
+      FINANCE_DIR: ${Finance__StorageRoot:-/app/data/finance}
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT-}
+      BACKUP_S3_REGION: ${BACKUP_S3_REGION-}
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET-}
+      BACKUP_S3_PREFIX: ${BACKUP_S3_PREFIX-}
+      BACKUP_S3_FORCE_PATH_STYLE: ${BACKUP_S3_FORCE_PATH_STYLE-}
+      BACKUP_S3_WRITE_ACCESS_KEY_ID: ${BACKUP_S3_WRITE_ACCESS_KEY_ID-}
+      BACKUP_S3_WRITE_SECRET_ACCESS_KEY: ${BACKUP_S3_WRITE_SECRET_ACCESS_KEY-}
+      BACKUP_ALERT_EMAIL: ${BACKUP_ALERT_EMAIL-}
+      SMTP: ${SMTP-}
+      EMAIL_POST: ${EMAIL_POST-}
+      EMAIL_FROM: ${EMAIL_FROM-}
+      EMAIL_PASSWORD: ${EMAIL_PASSWORD-}
+    volumes:
+      - app-data:/app/data:ro
+      - backup-data:/backup
+
 volumes:
   app-data:
   app-logs:
   app-keys:
+  backup-data:

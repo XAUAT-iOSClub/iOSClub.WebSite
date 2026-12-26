@@ -4,7 +4,7 @@ import type {BackupStatus, BackupDownloadInfo} from '../models';
 
 /**
  * 数据库备份只读接口。
- * 只查询最近一次成功备份的元数据并获取短时下载链接，不触发新的 pg_dump。
+ * 只查询最近一次成功备份的元数据并获取短时下载链接，不触发新的备份。
  */
 export class AdminBackupService {
     /**
